@@ -71,3 +71,4 @@ coverage/
 .opencode
 .venv/
 venv/
+*.pyc
