@@ -1,16 +1,24 @@
 {
   "name": "Ubuntu Dev Container",
-  "image": "ubuntu:22.04",
-  "runArgs": ["--privileged", "--hostname=healthcare", "--network=host"],
+  "image": "indamutsa/working-image-ubuntu-24.04:0.0.1",
+  "runArgs": [
+    "--privileged",
+    "--hostname=healthcare",
+    "--network=host"
+  ],
   "mounts": [
     "source=/var/run/docker.sock,target=/var/run/docker.sock,type=bind",
     "source=${localEnv:HOME}/projects/personal-projects/scripts,target=/scripts,type=bind"
   ],
   "workspaceMount": "source=${localWorkspaceFolder},target=/workspaces/clinical-trials-service,type=bind",
   "workspaceFolder": "/workspaces/clinical-trials-service",
-  "postCreateCommand": "/scripts/setup.sh",
+  // "postCreateCommand": "/scripts/setup.sh",
   "remoteUser": "root",
-  "forwardPorts": [8080, 3000, 5173],
+  "forwardPorts": [
+    8080,
+    3000,
+    5173
+  ],
   "portsAttributes": {
     "8080": {
       "label": "Main App",
@@ -45,24 +53,3 @@
     }
   }
 }
-
-// {
-//   "name": "Ubuntu Dev Container",
-//   "image": "ubuntu:22.04",
-//   "runArgs": ["--privileged", "--hostname=healthcare", "--network=host"],
-//   "mounts": [
-//     "source=/var/run/docker.sock,target=/var/run/docker.sock,type=bind",
-//     "source=${localEnv:HOME}/projects/personal-projects/scripts,target=/scripts,type=bind"
-//   ],
-//   "workspaceMount": "source=${localWorkspaceFolder},target=/workspaces/clinical-trials-service,type=bind",
-//   "workspaceFolder": "/workspaces/clinical-trials-service",
-//   "postCreateCommand": "apt-get update -y && apt update -y && apt-get upgrade -y && apt upgrade -y && apt install apt-utils && apt-get install -y docker.io && /scripts/setup.sh ",
-//   "remoteUser": "root",
-//   "forwardPorts": [8080, 3000, 5173],
-//   "portsAttributes": {
-//     "8080": {
-//       "label": "",
-//       "onAutoForward": "openBrowser"
-//     }
-//   }
-// }

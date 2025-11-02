@@ -21,8 +21,10 @@ Thumbs.db
 logs/
 
 # Docker volumes
-**/data/
 **/logs/
+
+# Data files (ignored by DVC, tracked by .dvc files)
+# DVC handles data versioning, Git tracks .dvc files
 
 # Environment variables
 .env
@@ -61,8 +63,10 @@ coverage/
 **/phi/
 **/clinical-records/
 
-
+.github
+.dvc
 .pyenv
 .claude
 .codex
 .opencode
+.venv

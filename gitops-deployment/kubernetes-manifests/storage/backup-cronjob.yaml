@@ -71,9 +71,11 @@ spec:
               requests:
                 cpu: 100m
                 memory: 256Mi
+                ephemeral-storage: "500Mi"
               limits:
                 cpu: 500m
                 memory: 1Gi
+                ephemeral-storage: "1Gi"
           volumes:
           - name: backup-storage
             persistentVolumeClaim:
@@ -192,9 +194,11 @@ spec:
               requests:
                 cpu: 200m
                 memory: 512Mi
+                ephemeral-storage: "1Gi"
               limits:
                 cpu: 1
                 memory: 2Gi
+                ephemeral-storage: "3Gi"
           volumes:
           - name: backup-storage
             persistentVolumeClaim:
@@ -260,9 +264,11 @@ spec:
               requests:
                 cpu: 100m
                 memory: 128Mi
+                ephemeral-storage: "100Mi"
               limits:
                 cpu: 200m
                 memory: 256Mi
+                ephemeral-storage: "250Mi"
           restartPolicy: OnFailure
   successfulJobsHistoryLimit: 3
   failedJobsHistoryLimit: 1

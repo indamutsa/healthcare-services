@@ -1,215 +1,97 @@
 # Level-Based Architecture - Visual Overview
 
 ```
-┌─────────────────────────────────────────────────────────────────────┐
-│                    Clinical MLOps Pipeline                           │
-│                   Level-Based Architecture                           │
-└─────────────────────────────────────────────────────────────────────┘
++--------------------------------------------------------------------+
+| Clinical Trials MLOps Platform                                     |
+| Level-Based Architecture (2025 Migration Target)                   |
++--------------------------------------------------------------------+
 
-┌─────────────────────────────────────────────────────────────────────┐
-│ Level 0: Infrastructure (Always Available - No Profile)             │
-├─────────────────────────────────────────────────────────────────────┤
-│  • MinIO (S3 storage)                                                │
-│  • PostgreSQL (mlflow DB, airflow DB)                               │
-│  • Redis (feature cache)                                             │
-│  • Kafka + Zookeeper (messaging)                                     │
-│  • Kafka UI, Redis Insight                                           │
-│                                                                       │
-│  ❌ NO LONGER INCLUDES: mlflow-server                                │
-└─────────────────────────────────────────────────────────────────────┘
-                                ↓
-┌─────────────────────────────────────────────────────────────────────┐
-│ Level 1: Data Ingestion (Profile: data-ingestion)                   │
-├─────────────────────────────────────────────────────────────────────┤
-│  • Kafka Producer (generates clinical data)                          │
-│  • Kafka Consumer (saves to Bronze layer)                           │
-│  • Clinical MQ, Data Gateway                                         │
-│  • Lab Results Processor                                             │
-│                                                                       │
-│  Depends on: Level 0                                                 │
-└─────────────────────────────────────────────────────────────────────┘
-                                ↓
-┌─────────────────────────────────────────────────────────────────────┐
-│ Level 2: Data Processing (Profile: data-processing)                 │
-├─────────────────────────────────────────────────────────────────────┤
-│  • Spark Master + Workers                                            │
-│  • Spark Streaming (real-time)                                       │
-│  • Spark Batch (scheduled)                                           │
-│  • Creates Silver layer (cleaned data)                               │
-│                                                                       │
-│  Depends on: Levels 0, 1                                             │
-└─────────────────────────────────────────────────────────────────────┘
-                                ↓
-┌─────────────────────────────────────────────────────────────────────┐
-│ Level 3: Feature Engineering (Profile: features)                    │
-├─────────────────────────────────────────────────────────────────────┤
-│  • Feature Engineering Service                                       │
-│  • Generates 120+ features                                           │
-│  • Writes to:                                                        │
-│    - Offline Store (MinIO/Parquet)                                   │
-│    - Online Store (Redis)                                            │
-│                                                                       │
-│  Depends on: Levels 0, 1, 2                                          │
-└─────────────────────────────────────────────────────────────────────┘
-                                ↓
-┌─────────────────────────────────────────────────────────────────────┐
-│ Level 4: ML Pipeline (Profile: ml-pipeline)                         │
-├─────────────────────────────────────────────────────────────────────┤
-│  ✨ MLflow Server (experiment tracking) ← MOVED HERE!                │
-│  • ML Training (trains models)                                       │
-│  • Model Serving (inference API)                                     │
-│                                                                       │
-│  Depends on: Levels 0, 3                                             │
-└─────────────────────────────────────────────────────────────────────┘
-
-┌─────────────────────────────────────────────────────────────────────┐
-│ Level 5: Observability (Profile: observability)                     │
-├─────────────────────────────────────────────────────────────────────┤
-│  • Airflow (orchestration)                                           │
-│  • Prometheus (metrics)                                              │
-│  • Grafana (dashboards)                                              │
-│  • OpenSearch + Dashboards (logs)                                    │
-│  • Data Prepper, Filebeat                                            │
-│                                                                       │
-│  Depends on: Level 0                                                 │
-└─────────────────────────────────────────────────────────────────────┘
-
-
-═══════════════════════════════════════════════════════════════════════
-                          MANAGEMENT COMMANDS
-═══════════════════════════════════════════════════════════════════════
-
-START COMMANDS:
-  ./manage_pipeline.sh --start-level 0    → Start infrastructure only
-  ./manage_pipeline.sh --start-level 1    → Start levels 0 + 1
-  ./manage_pipeline.sh --start-level 2    → Start levels 0 + 1 + 2
-  ./manage_pipeline.sh --start-level 3    → Start levels 0 + 1 + 2 + 3
-  ./manage_pipeline.sh --start-level 4    → Start levels 0 + 1 + 2 + 3 + 4 (with MLflow!)
-  ./manage_pipeline.sh --start-level 5    → Start levels 0 + 5
-  ./manage_pipeline.sh --start-full       → Start all levels
-
-STOP COMMANDS:
-  ./manage_pipeline.sh --stop-level 2      → Stop level 2 (keeps volumes)
-  ./manage_pipeline.sh --stop-level-full 3 → Stop level 3 (removes volumes)
-  ./manage_pipeline.sh --stop-full         → Stop all (keeps volumes)
-
-CLEAN COMMAND:
-  ./manage_pipeline.sh --clean-all         → REMOVE EVERYTHING (nuclear!)
-
-OTHER COMMANDS:
-  ./manage_pipeline.sh --status            → Show what's running
-  ./manage_pipeline.sh --logs 2            → Follow logs for level 2
-  ./manage_pipeline.sh --restart-level 3   → Restart level 3
-
-
-═══════════════════════════════════════════════════════════════════════
-                          KEY DIFFERENCES
-═══════════════════════════════════════════════════════════════════════
-
-BEFORE (OLD):
-  Level 0: Infrastructure + MLflow Server ❌
-  ./manage_pipeline.sh --start-level 0
-  → MLflow starts immediately
-
-AFTER (NEW):
-  Level 0: Infrastructure only (no MLflow) ✅
-  Level 4: ML Pipeline + MLflow Server ✅
-  
-  ./manage_pipeline.sh --start-level 0
-  → MLflow does NOT start
-  
-  ./manage_pipeline.sh --start-level 4
-  → MLflow starts with ML training and serving
-
-
-═══════════════════════════════════════════════════════════════════════
-                        EXAMPLE WORKFLOW
-═══════════════════════════════════════════════════════════════════════
-
-1. Start infrastructure:
-   $ ./manage_pipeline.sh --start-level 0
-   
-2. Check status (MLflow should NOT be running):
-   $ ./manage_pipeline.sh --status
-   Level 0: Infrastructure
-     ✓ minio
-     ✓ postgres-mlflow
-     ✓ redis
-     ✓ kafka
-     ✗ mlflow-server  ← NOT RUNNING
-
-3. Start data ingestion:
-   $ ./manage_pipeline.sh --start-level 1
-   
-4. Start data processing:
-   $ ./manage_pipeline.sh --start-level 2
-   
-5. Start feature engineering:
-   $ ./manage_pipeline.sh --start-level 3
-   
-6. Start ML pipeline (now MLflow starts):
-   $ ./manage_pipeline.sh --start-level 4
-   
-7. Check status (MLflow should be running now):
-   $ ./manage_pipeline.sh --status
-   Level 4: ML Pipeline
-     ✓ mlflow-server  ← NOW RUNNING
-     ✓ ml-training
-     ✓ model-serving
-
-8. Access MLflow UI:
-   → http://localhost:5000
-
-9. When done testing, clean everything:
-   $ ./manage_pipeline.sh --clean-all
-   (Type 'yes' to confirm)
-
-
-═══════════════════════════════════════════════════════════════════════
-                     VOLUME PERSISTENCE BEHAVIOR
-═══════════════════════════════════════════════════════════════════════
-
-STOP (keeps data):
-  $ ./manage_pipeline.sh --stop-level 2
-  → Removes containers
-  → KEEPS volumes
-  → Data persists
-  → Fast restart
-
-STOP FULL (removes data):
-  $ ./manage_pipeline.sh --stop-level-full 2
-  → Removes containers
-  → REMOVES volumes
-  → Data is LOST
-  → Clean slate
-
-CLEAN ALL (nuclear):
-  $ ./manage_pipeline.sh --clean-all
-  → Removes containers
-  → Removes volumes
-  → Removes networks
-  → Removes IMAGES
-  → Complete reset
-
-
-═══════════════════════════════════════════════════════════════════════
-                          TROUBLESHOOTING
-═══════════════════════════════════════════════════════════════════════
-
-Problem: MLflow still starts at Level 0
-Solution: Check docker-compose.yml - mlflow-server must have:
-          profiles:
-            - ml-pipeline
-
-Problem: Services won't start
-Solution: Check dependencies are running
-          $ ./manage_pipeline.sh --status
-
-Problem: Need to reset everything
-Solution: $ ./manage_pipeline.sh --clean-all
-          $ ./manage_pipeline.sh --start-level 0
-
-Problem: Disk space issues
-Solution: $ ./manage_pipeline.sh --clean-all
-          (Removes all images and volumes)
+               +----------------------------------------+
+               | Level 8 - Security ([DOC] Planned)        |
+               | Trivy - SonarQube - Burp Suite - ZAP   |
+               +----------------------------------------+
+                                ^
+               +----------------------------------------+
+               | Level 7 - Platform ([OK] 95% Production) |
+               | ArgoCD - Istio - Argo Rollouts - KServe|
+               +----------------------------------------+
+                                ^
+               +----------------------------------------+
+               | Level 6 - Observability ([SYNC] Enhancing) |
+               | Prometheus - Grafana - EvidentlyAI     |
+               | OpenSearch - Alertmanager              |
+               +----------------------------------------+
+                                ^
+               +----------------------------------------+
+               | Level 5 - Orchestration ([SYNC] Enhancing) |
+               | Airflow - Kubeflow Pipelines           |
+               | Automated retrain + rollout DAGs       |
+               +----------------------------------------+
+                                ^
+               +----------------------------------------+
+               | Level 4 - ML Pipeline ([SYNC] Migrating)   |
+               | MLflow - Kubeflow Training - KServe    |
+               | FastAPI fallback serving               |
+               +----------------------------------------+
+                                ^
+               +----------------------------------------+
+               | Level 3 - Feature Engineering ([OK] Prod)|
+               | Feature svc - Offline parquet - Redis  |
+               | Dual-store sync + quality gates        |
+               +----------------------------------------+
+                                ^
+               +----------------------------------------+
+               | Level 2 - Data Processing ([OK] Prod)    |
+               | Spark streaming/batch - GE validation |
+               | Bronze -> Silver -> Gold transformations |
+               +----------------------------------------+
+                                ^
+               +----------------------------------------+
+               | Level 1 - Data Ingestion ([OK] Prod)     |
+               | Clinical Gateway - Lab Processor       |
+               | IBM MQ bridge - Kafka producers/cons.  |
+               +----------------------------------------+
+                                ^
+               +----------------------------------------+
+               | Level 0 - Infrastructure ([OK] Prod)     |
+               | MinIO - PostgreSQL - Redis - Kafka     |
+               | Redis Insight - Kafka UI               |
+               +----------------------------------------+
 ```
+
+## Dependency Rules
+- Each level depends on all tiers below it; `pipeline-manager.sh` enforces the cascade.
+- Observability (Level 6) requires Levels 0-4 to publish metrics; Level 5 optional but recommended.
+- Platform (Level 7) expects GitOps manifests and Istio sidecars to be baked into lower-level services.
+
+## Command Flow Example
+```
+1. Start core infrastructure
+   ./pipeline-manager.sh --start --level 0
+
+2. Enable ingestion + processing lanes
+   ./pipeline-manager.sh --start --level 2
+
+3. Validate features with parity checks
+   ./pipeline-manager.sh --start --level 3
+   ./pipeline-manager.sh --compare-stores --level 3
+
+4. Launch ML training/serving stack
+   ./pipeline-manager.sh --start --health-check --level 4
+
+5. Activate observability dashboards
+   ./pipeline-manager.sh --start --level 6
+
+6. Promote via GitOps
+   kubectl apply -f gitops-deployment/
+```
+
+## Lifecycle Shortcuts
+- `./pipeline-manager.sh --stop --level 4` - shuts down ML pipeline and above, preserves volumes.
+- `./pipeline-manager.sh --restart-rebuild --level 3` - rebuilds images for levels 0-3 and restarts.
+- `./pipeline-manager.sh --clean --level all` - removes containers, networks, volumes, and images.
+
+## Troubleshooting Hints
+- Missing dependency? Run `./pipeline-manager.sh --summary --level <N>` to confirm prerequisites.
+- Drift dashboards empty? Ensure Level 6 is running and EvidentlyAI has ingested baseline data.
+- GitOps promotion failing? Check ArgoCD sync status at Level 7 or run `argocd app get clinical-platform`.

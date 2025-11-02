@@ -1,0 +1,428 @@
+# Argo Rollouts Configuration
+argoRollouts:
+  # Enable Argo Rollouts
+  enabled: true
+  version: "v2.32.0"
+  
+  # Namespace
+  namespace: "argocd"
+  
+  # Controller settings
+  controller:
+    # Replicas
+    replicas: 1
+    # Image settings
+    image:
+      repository: quay.io/argoproj/kubectl-argo-rollouts
+      tag: "v2.32.0"
+      pullPolicy: IfNotPresent
+    # Resource requirements
+    resources:
+      requests:
+        cpu: 100m
+        memory: 256Mi
+      limits:
+        cpu: 1000m
+        memory: 1Gi
+    # Environment variables
+    env: []
+    # Node selector
+    nodeSelector: {}
+    # Tolerations
+    tolerations: []
+    # Affinity
+    affinity: {}
+    # Security context
+    podSecurityContext:
+      runAsNonRoot: true
+      runAsUser: 999
+      fsGroup: 999
+    # Container security context
+    containerSecurityContext:
+      allowPrivilegeEscalation: false
+      readOnlyRootFilesystem: true
+      capabilities:
+        drop:
+        - ALL
+    # Controller specific settings
+    leaderElection: true
+    metricsServer: true
+    instanceID: ""
+    notificationsSecret: ""
+  
+  # Dashboard settings
+  dashboard:
+    # Enable dashboard
+    enabled: true
+    # Replicas
+    replicas: 1
+    # Image settings
+    image:
+      repository: quay.io/argoproj/kubectl-argo-rollouts
+      tag: "v2.32.0"
+      pullPolicy: IfNotPresent
+    # Service settings
+    service:
+      type: ClusterIP
+      port: 3100
+      annotations: {}
+    # Ingress settings
+      ingress:
+        enabled: false
+        annotations: {}
+        hosts: []
+        tls: []
+    # Resource requirements
+    resources:
+      requests:
+        cpu: 100m
+        memory: 128Mi
+      limits:
+        cpu: 500m
+        memory: 512Mi
+    # Environment variables
+    env: []
+    # Node selector
+    nodeSelector: {}
+    # Tolerations
+    tolerations: []
+    # Affinity
+    affinity: {}
+    # Security context
+    podSecurityContext:
+      runAsNonRoot: true
+      runAsUser: 999
+      fsGroup: 999
+    # Container security context
+    containerSecurityContext:
+      allowPrivilegeEscalation: false
+      readOnlyRootFilesystem: true
+      capabilities:
+        drop:
+      - ALL
+
+# Analysis Templates
+analysisTemplates:
+  # Enable analysis templates
+  enabled: true
+  # Model performance analysis
+  modelPerformance:
+    enabled: true
+    # Prometheus settings
+    prometheus:
+      address: "http://prometheus-service.monitoring.svc.cluster.local:9090"
+      namespace: "monitoring"
+    # Metrics configuration
+    metrics:
+      latency:
+        enabled: true
+        threshold: 500
+        interval: "30s"
+        count: 10
+      errorRate:
+        enabled: true
+        threshold: 0.05
+        interval: "30s"
+        count: 10
+      throughput:
+        enabled: true
+        threshold: 10
+        interval: "30s"
+        count: 10
+      availability:
+        enabled: true
+        threshold: 0.99
+        interval: "60s"
+        count: 5
+  # Model drift analysis
+  modelDrift:
+    enabled: true
+    # Prometheus settings
+    prometheus:
+      address: "http://prometheus-service.monitoring.svc.cluster.local:9090"
+      namespace: "monitoring"
+    # Metrics configuration
+    metrics:
+      predictionDrift:
+        enabled: true
+        threshold: 0.15
+        interval: "300s"
+        count: 3
+      confidenceScore:
+        enabled: true
+        threshold: 0.8
+        interval: "300s"
+        count: 3
+      outlierRatio:
+        enabled: true
+        threshold: 0.05
+        interval: "300s"
+        count: 3
+  # Model latency analysis
+  modelLatency:
+    enabled: true
+    # Prometheus settings
+    prometheus:
+      address: "http://prometheus-service.monitoring.svc.cluster.local:9090"
+      namespace: "monitoring"
+    # Metrics configuration
+    metrics:
+      p95Latency:
+        enabled: true
+        threshold: 1000
+        interval: "30s"
+        count: 5
+      p99Latency:
+        enabled: true
+        threshold: 2000
+        interval: "30s"
+        count: 5
+      avgLatency:
+        enabled: true
+        threshold: 500
+        interval: "30s"
+        count: 5
+  # Model throughput analysis
+  modelThroughput:
+    enabled: true
+    # Prometheus settings
+    prometheus:
+      address: "http://prometheus-service.monitoring.svc.cluster.local:9090"
+      namespace: "monitoring"
+    # Metrics configuration
+    metrics:
+      requestsPerSecond:
+        enabled: true
+        threshold: 5
+        interval: "30s"
+        count: 5
+      successfulRequestsRatio:
+        enabled: true
+        threshold: 0.95
+        interval: "30s"
+        count: 5
+      scalingEfficiency:
+        enabled: true
+        threshold: 0.8
+        interval: "60s"
+        count: 3
+
+# Rollout Strategies
+rolloutStrategies:
+  # Canary strategies
+  canary:
+    # Model serving canary
+    modelServing:
+      enabled: true
+      # Step configuration
+      steps:
+        - setWeight: 20
+          pause: {duration: 5m}
+        - analysis:
+            templates: ["model-performance-analysis"]
+            args:
+              - name: service-name
+                value: model-serving-canary
+        - setWeight: 50
+          pause: {duration: 5m}
+        - analysis:
+            templates: ["model-performance-analysis"]
+            args:
+              - name: service-name
+                value: model-serving-canary
+        - setWeight: 80
+          pause: {duration: 5m}
+      # Traffic routing
+      trafficRouting:
+        istio:
+          virtualService:
+            name: model-serving-vs
+            routes: ["primary"]
+      # Service configuration
+      canaryService: model-serving-canary
+      stableService: model-serving-stable
+      # Replica configuration
+      replicas: 3
+  # Blue-green strategies
+  blueGreen:
+    # ML pipeline blue-green
+    mlPipeline:
+      enabled: true
+      # Active and preview services
+      activeService: ml-pipeline-active
+      previewService: ml-pipeline-preview
+      # Auto promotion
+      autoPromotionEnabled: false
+      # Scale down delay
+      scaleDownDelaySeconds: 30
+      # Pre-promotion analysis
+      prePromotionAnalysis:
+        templates: ["model-inference-latency-analysis"]
+        args:
+          - name: service-name
+            value: ml-pipeline-preview
+      # Post-promotion analysis
+      postPromotionAnalysis:
+        templates: ["model-inference-throughput-analysis"]
+        args:
+          - name: service-name
+            value: ml-pipeline-active
+      # Replica configuration
+      replicas: 2
+
+# KServe Integration
+kserve:
+  # Enable KServe integration
+  enabled: true
+  # Namespace
+  namespace: "kserve-system"
+  # Service account
+  serviceAccount: "kserve-controller"
+  # Inference service rollout template
+  inferenceService:
+    # Default replica count
+    replicas: 2
+    # Resource requirements
+    resources:
+      requests:
+        cpu: 100m
+        memory: 256Mi
+      limits:
+        cpu: 500m
+        memory: 512Mi
+    # Health check configuration
+    livenessProbe:
+      httpGet:
+        path: /v1/health/live
+        port: http
+      initialDelaySeconds: 30
+      periodSeconds: 10
+    readinessProbe:
+      httpGet:
+        path: /v1/health/ready
+        port: http
+      initialDelaySeconds: 10
+      periodSeconds: 5
+    # Environment variables
+    env:
+      - name: MODEL_NAME
+        value: "clinical-model"
+      - name: MODEL_BASE_PATH
+        value: "/mnt/models"
+
+# Istio Integration
+istio:
+  # Enable Istio integration
+  enabled: true
+  # Namespace
+  namespace: "istio-system"
+  # Gateway configuration
+  gateway:
+    name: "knative-ingressgateway"
+    namespace: "istio-system"
+  # Virtual service configuration
+  virtualServices:
+    enabled: true
+    # Model serving virtual service
+    modelServing:
+      name: "model-serving-vs"
+      hosts:
+        - "model-serving.clinical-trials.local"
+        - "model-serving"
+      port: 80
+    # ML pipeline virtual service
+    mlPipeline:
+      name: "ml-pipeline-vs"
+      hosts:
+        - "ml-pipeline.clinical-trials.local"
+        - "ml-pipeline"
+      port: 80
+  # Destination rule configuration
+  destinationRules:
+    enabled: true
+    # Model serving destination rule
+    modelServing:
+      name: "model-serving-dr"
+      loadBalancer: "LEAST_CONN"
+      tls:
+        mode: "ISTIO_MUTUAL"
+    # ML pipeline destination rule
+    mlPipeline:
+      name: "ml-pipeline-dr"
+      loadBalancer: "LEAST_CONN"
+      tls:
+        mode: "ISTIO_MUTUAL"
+
+# Monitoring Configuration
+monitoring:
+  # Prometheus metrics
+  prometheus:
+    enabled: true
+    port: 8090
+    path: "/metrics"
+    serviceMonitor:
+      enabled: true
+      namespace: "monitoring"
+      labels: {}
+      annotations: {}
+  
+  # Notifications
+  notifications:
+    enabled: false
+    secret: "argo-rollouts-notification-secret"
+    
+  # Logging
+  logging:
+    # Log level
+    level: "info"
+    # Log format
+    format: "json"
+
+# Global Settings
+global:
+  # Namespace
+  namespace: "argocd"
+  
+  # Image registry and pull policy
+  imageRegistry: ""
+  imagePullPolicy: "IfNotPresent"
+  imagePullSecrets: []
+  
+  # Resource defaults
+  defaultResources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      cpu: 1000m
+      memory: 1Gi
+  
+  # Storage class
+  storageClass: "standard"
+  
+  # Common labels and annotations
+  labels: {}
+  annotations: {}
+  
+  # Security context
+  podSecurityContext:
+    runAsNonRoot: true
+    runAsUser: 999
+    fsGroup: 999
+  containerSecurityContext:
+    allowPrivilegeEscalation: false
+    readOnlyRootFilesystem: true
+    capabilities:
+      drop:
+      - ALL
+
+# Cluster Configuration
+cluster:
+  # Kubernetes version
+  version: "1.25+"
+  # CRDs
+  installCRDs: true
+  # RBAC
+  createRBAC: true
+  # Service accounts
+  createServiceAccounts: true

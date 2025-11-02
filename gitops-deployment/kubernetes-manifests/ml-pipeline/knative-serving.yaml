@@ -1,0 +1,376 @@
+# Knative Serving Configuration
+# Provides serverless runtime for KServe InferenceServices
+
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: knative-serving
+  labels:
+    app.kubernetes.io/name: knative-serving
+    app.kubernetes.io/component: serving
+    app.kubernetes.io/part-of: ml-pipeline
+    layer: level7
+    component: knative-serving
+
+---
+# Knative Serving Controller
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: controller
+  namespace: knative-serving
+  labels:
+    app.kubernetes.io/name: knative-serving
+    app.kubernetes.io/component: controller
+    app.kubernetes.io/part-of: ml-pipeline
+    layer: level7
+    component: knative-serving
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: knative-serving-controller
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: knative-serving-controller
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "9090"
+        prometheus.io/path: "/metrics"
+    spec:
+      serviceAccountName: controller
+      containers:
+      - name: controller
+        image: gcr.io/knative-releases/knative.dev/serving/cmd/controller:v1.10.0
+        args:
+        - --config-leader-elect=true
+        - --enable-probe=true
+        - --metrics-addr=:9090
+        - --profiling-addr=:8008
+        env:
+        - name: SYSTEM_NAMESPACE
+          valueFrom:
+            fieldRef:
+              fieldPath: metadata.namespace
+        - name: CONFIG_LOGGING_NAME
+          value: config-logging
+        - name: CONFIG_OBSERVABILITY_NAME
+          value: config-observability
+        ports:
+        - containerPort: 9090
+          name: metrics
+        - containerPort: 8008
+          name: profiling
+        resources:
+          requests:
+            memory: "256Mi"
+            cpu: "100m"
+            ephemeral-storage: "250Mi"
+          limits:
+            memory: "512Mi"
+            cpu: "500m"
+            ephemeral-storage: "500Mi"
+        livenessProbe:
+          httpGet:
+            path: /healthz
+            port: 9090
+          initialDelaySeconds: 30
+          periodSeconds: 10
+        readinessProbe:
+          httpGet:
+            path: /readyz
+            port: 9090
+          initialDelaySeconds: 5
+          periodSeconds: 5
+
+---
+# Knative Activator
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: activator
+  namespace: knative-serving
+  labels:
+    app.kubernetes.io/name: knative-serving
+    app.kubernetes.io/component: activator
+    app.kubernetes.io/part-of: ml-pipeline
+    layer: level7
+    component: knative-serving
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: knative-serving-activator
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: knative-serving-activator
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "9090"
+        prometheus.io/path: "/metrics"
+    spec:
+      serviceAccountName: activator
+      containers:
+      - name: activator
+        image: gcr.io/knative-releases/knative.dev/serving/cmd/activator:v1.10.0
+        args:
+        - --enable-probe=true
+        - --metrics-addr=:9090
+        - --profiling-addr=:8008
+        env:
+        - name: SYSTEM_NAMESPACE
+          valueFrom:
+            fieldRef:
+              fieldPath: metadata.namespace
+        - name: CONFIG_LOGGING_NAME
+          value: config-logging
+        - name: CONFIG_OBSERVABILITY_NAME
+          value: config-observability
+        ports:
+        - containerPort: 9090
+          name: metrics
+        - containerPort: 8008
+          name: profiling
+        - containerPort: 8080
+          name: http
+        resources:
+          requests:
+            memory: "256Mi"
+            cpu: "100m"
+            ephemeral-storage: "250Mi"
+          limits:
+            memory: "512Mi"
+            cpu: "500m"
+            ephemeral-storage: "500Mi"
+        livenessProbe:
+          httpGet:
+            path: /healthz
+            port: 9090
+          initialDelaySeconds: 30
+          periodSeconds: 10
+        readinessProbe:
+          httpGet:
+            path: /readyz
+            port: 9090
+          initialDelaySeconds: 5
+          periodSeconds: 5
+
+---
+# Knative Autoscaler
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: autoscaler
+  namespace: knative-serving
+  labels:
+    app.kubernetes.io/name: knative-serving
+    app.kubernetes.io/component: autoscaler
+    app.kubernetes.io/part-of: ml-pipeline
+    layer: level7
+    component: knative-serving
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: knative-serving-autoscaler
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: knative-serving-autoscaler
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "9090"
+        prometheus.io/path: "/metrics"
+    spec:
+      serviceAccountName: autoscaler
+      containers:
+      - name: autoscaler
+        image: gcr.io/knative-releases/knative.dev/serving/cmd/autoscaler:v1.10.0
+        args:
+        - --enable-probe=true
+        - --metrics-addr=:9090
+        - --profiling-addr=:8008
+        env:
+        - name: SYSTEM_NAMESPACE
+          valueFrom:
+            fieldRef:
+              fieldPath: metadata.namespace
+        - name: CONFIG_LOGGING_NAME
+          value: config-logging
+        - name: CONFIG_OBSERVABILITY_NAME
+          value: config-observability
+        ports:
+        - containerPort: 9090
+          name: metrics
+        - containerPort: 8008
+          name: profiling
+        resources:
+          requests:
+            memory: "256Mi"
+            cpu: "100m"
+            ephemeral-storage: "250Mi"
+          limits:
+            memory: "512Mi"
+            cpu: "500m"
+            ephemeral-storage: "500Mi"
+        livenessProbe:
+          httpGet:
+            path: /healthz
+            port: 9090
+          initialDelaySeconds: 30
+          periodSeconds: 10
+        readinessProbe:
+          httpGet:
+            path: /readyz
+            port: 9090
+          initialDelaySeconds: 5
+          periodSeconds: 5
+
+---
+# Knative Webhook
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: webhook
+  namespace: knative-serving
+  labels:
+    app.kubernetes.io/name: knative-serving
+    app.kubernetes.io/component: webhook
+    app.kubernetes.io/part-of: ml-pipeline
+    layer: level7
+    component: knative-serving
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: knative-serving-webhook
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: knative-serving-webhook
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "9090"
+        prometheus.io/path: "/metrics"
+    spec:
+      serviceAccountName: webhook
+      containers:
+      - name: webhook
+        image: gcr.io/knative-releases/knative.dev/serving/cmd/webhook:v1.10.0
+        args:
+        - --enable-probe=true
+        - --metrics-addr=:9090
+        - --profiling-addr=:8008
+        env:
+        - name: SYSTEM_NAMESPACE
+          valueFrom:
+            fieldRef:
+              fieldPath: metadata.namespace
+        - name: CONFIG_LOGGING_NAME
+          value: config-logging
+        - name: CONFIG_OBSERVABILITY_NAME
+          value: config-observability
+        ports:
+        - containerPort: 9090
+          name: metrics
+        - containerPort: 8008
+          name: profiling
+        - containerPort: 8443
+          name: webhook
+        resources:
+          requests:
+            memory: "256Mi"
+            cpu: "100m"
+            ephemeral-storage: "250Mi"
+          limits:
+            memory: "512Mi"
+            cpu: "500m"
+            ephemeral-storage: "500Mi"
+        livenessProbe:
+          httpGet:
+            path: /healthz
+            port: 9090
+          initialDelaySeconds: 30
+          periodSeconds: 10
+        readinessProbe:
+          httpGet:
+            path: /readyz
+            port: 9090
+          initialDelaySeconds: 5
+          periodSeconds: 5
+
+---
+# Knative Domain Mapping
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: config-domain
+  namespace: knative-serving
+  labels:
+    app.kubernetes.io/name: knative-serving
+    app.kubernetes.io/component: config
+    app.kubernetes.io/part-of: ml-pipeline
+    layer: level7
+    component: knative-serving
+data:
+  # Default domain for KServe services
+  example.com: |
+    selector:
+      app.kubernetes.io/name: kserve
+  clinical-mlops.local: |
+    selector:
+      app.kubernetes.io/name: kserve
+
+---
+# Knative Configuration
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: config-defaults
+  namespace: knative-serving
+  labels:
+    app.kubernetes.io/name: knative-serving
+    app.kubernetes.io/component: config
+    app.kubernetes.io/part-of: ml-pipeline
+    layer: level7
+    component: knative-serving
+data:
+  # Default configuration for Knative services
+  _defaults: |
+    {
+      "revision-timeout-seconds": 300,
+      "max-revision-timeout-seconds": 600,
+      "container-concurrency": 0,
+      "container-name": "user-container"
+    }
+
+---
+# Knative Autoscaler Configuration
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: config-autoscaler
+  namespace: knative-serving
+  labels:
+    app.kubernetes.io/name: knative-serving
+    app.kubernetes.io/component: config
+    app.kubernetes.io/part-of: ml-pipeline
+    layer: level7
+    component: knative-serving
+data:
+  # Autoscaler configuration for KServe
+  _defaults: |
+    {
+      "enable-scale-to-zero": true,
+      "stable-window": "60s",
+      "panic-window": "6s",
+      "panic-window-percentage": 10.0,
+      "max-scale-up-rate": 1000.0,
+      "max-scale-down-rate": 2.0,
+      "container-concurrency-target-default": 100,
+      "container-concurrency-target-percentage": 70.0,
+      "requests-per-second-target-default": 200,
+      "target-burst-capacity": 200
+    }

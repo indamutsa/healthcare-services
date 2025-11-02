@@ -1,57 +1,44 @@
-# Navigate to your project directory
-cd applications/clinical-data-gateway
+# Clinical Gateway API
 
-# Download and install all dependencies
-mvn dependency:resolve
+The Clinical Gateway ingests trial events from external partners. All endpoints require JWT authentication and publish payloads to Kafka topics defined in `docs/architecture/queue-design.md`.
 
-# Or do a clean install (downloads deps + compiles)
-mvn clean install
+## Base URL
+`http://localhost:8001/api/v1`
 
-# Just download dependencies without compiling
-mvn dependency:go-offline
+## Authentication
+- `Authorization: Bearer <token>`
+- Tokens issued by the platform IAM service (Level 7) with 1 hour TTL.
 
----
-
-Great! Now you have a working clinical data gateway that can accept REST calls and route them to IBM MQ queues.
-
-Let's test the complete flow:
-
-## Next Steps
-
-**1. Start the Spring Boot application:**
-```bash
-cd applications/clinical-data-gateway
-mvn spring-boot:run
+## Endpoints
+### `POST /clinical-data`
+- **Description**: Accepts core clinical event payloads.
+- **Request Body**:
+```json
+{
+  "patient_id": "P-12345",
+  "site_id": "S-100",
+  "event_type": "VISIT",
+  "payload": { "bp_systolic": 120, "bp_diastolic": 78 },
+  "event_timestamp": "2025-01-30T12:45:00Z"
+}
 ```
+- **Response**: `202 Accepted` with correlation ID.
+- **Side Effects**: Publishes to Kafka topic `clinical-events`, persists to MinIO bronze, records DVC lineage entry.
 
-**2. Test the health endpoint:**
-```bash
-curl http://localhost:8080/actuator/health
-```
+### `POST /adverse-events`
+- **Description**: Registers adverse events requiring rapid follow-up.
+- **Request Body**: Same schema as clinical events plus severity field.
+- **Response**: `202 Accepted`.
+- **Routing**: Kafka topic `adverse-events`, immediate alert for on-call team.
 
-**3. Run your Python data generator:**
-```bash
-cd /workspaces/clinical-trials-service
-python3 operations/scripts/demo/clinical_data_generator.py --endpoint http://localhost:8080 --interval 5-15 --count 10
-```
+### `GET /health`
+- Health probe used by orchestration and `pipeline-manager.sh --health-check`.
 
-## What Should Happen
+### `GET /metrics`
+- Exposes Prometheus metrics (request rate, error rate, Kafka publish latency).
 
-The data flow will be:
-- Python generator creates realistic clinical data
-- POST to `http://localhost:8080/api/clinical/data`
-- Spring Boot validates the clinical data
-- Routes to appropriate IBM MQ queue (vital signs, lab results, adverse events, demographics)
-- Critical data goes to priority queue
+## Validation & Error Handling
+- Schemas validated via Great Expectations before being written to bronze storage.
+- Invalid payloads rerouted to `dlq-clinical` with detailed error metadata for follow-up.
 
-## For Your Interview Demo
-
-You can monitor:
-- **Application logs** showing message processing
-- **Test the health endpoint directly**: `curl http://localhost:8080/api/clinical/health`
-- **Stats endpoint**: `http://localhost:8080/api/clinical/stats`
-- **Queue routing** based on data type and severity
-
-The architecture demonstrates enterprise patterns: domain modeling, validation, message routing, monitoring, and HIPAA compliance considerations.
-
-Try the health check first to confirm the application started correctly, then run the generator to see the complete clinical trial data pipeline in action.
+Update this document when endpoint contracts change or new validation rules are added.

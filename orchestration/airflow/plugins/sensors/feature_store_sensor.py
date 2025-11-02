@@ -37,7 +37,7 @@ class FeatureStoreSensor(BaseOperator):
         feature_names: List[str],
         store_type: str = "online",  # "online" or "offline"
         min_entities: int = 100,
-        max staleness_minutes: int = 60,
+        max_staleness_minutes: int = 60,
         poke_interval: int = 120,
         timeout: int = 3600,
         feature_store_conn_id: str = "redis_features",

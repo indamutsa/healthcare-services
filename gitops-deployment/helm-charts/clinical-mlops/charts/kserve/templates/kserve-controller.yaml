@@ -1,0 +1,364 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: kserve-controller
+  namespace: {{ .Values.global.namespace }}
+  labels:
+    app: kserve-controller
+    app.kubernetes.io/component: controller
+    app.kubernetes.io/name: kserve
+    app.kubernetes.io/version: {{ .Chart.AppVersion }}
+spec:
+  replicas: {{ .Values.kserve.controller.replicaCount }}
+  selector:
+    matchLabels:
+      app: kserve-controller
+      app.kubernetes.io/component: controller
+      app.kubernetes.io/name: kserve
+  template:
+    metadata:
+      labels:
+        app: kserve-controller
+        app.kubernetes.io/component: controller
+        app.kubernetes.io/name: kserve
+        app.kubernetes.io/version: {{ .Chart.AppVersion }}
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "{{ .Values.monitoring.prometheus.port }}"
+        prometheus.io/path: "{{ .Values.monitoring.prometheus.path }}"
+    spec:
+      serviceAccountName: kserve-controller
+      securityContext:
+        {{- toYaml .Values.security.podSecurityContext | nindent 8 }}
+      containers:
+      - name: manager
+        image: "{{ .Values.kserve.controller.image.repository }}:{{ .Values.kserve.controller.image.tag }}"
+        imagePullPolicy: {{ .Values.kserve.controller.image.pullPolicy }}
+        command:
+        - /manager
+        args:
+        - --leader-elect={{ .Values.kserve.controller.leaderElection }}
+        - --reconciler-interval={{ .Values.kserve.controller.reconcilerInterval }}
+        - --default-deployment-mode={{ .Values.kserve.controller.defaultDeploymentMode }}
+        - --enable-aggregator={{ .Values.kserve.controller.enableAggregator }}
+        - --enable-router={{ .Values.kserve.controller.enableRouter }}
+        - --zap-log-level={{ .Values.logging.level }}
+        - --zap-development={{ .Values.logging.zap.development }}
+        - --zap-encoder={{ .Values.logging.format }}
+        ports:
+        - containerPort: 9443
+          name: webhook-server
+          protocol: TCP
+        - containerPort: {{ .Values.monitoring.prometheus.port }}
+          name: metrics
+          protocol: TCP
+        - containerPort: 8080
+          name: health-probe
+          protocol: TCP
+        securityContext:
+          {{- toYaml .Values.security.containerSecurityContext | nindent 10 }}
+        env:
+        - name: WATCH_NAMESPACE
+          value: ""
+        - name: POD_NAME
+          valueFrom:
+            fieldRef:
+              fieldPath: metadata.name
+        - name: POD_NAMESPACE
+          valueFrom:
+            fieldRef:
+              fieldPath: metadata.namespace
+        {{- if .Values.storage.s3.enabled }}
+        - name: AWS_ACCESS_KEY_ID
+          valueFrom:
+            secretKeyRef:
+              name: storage-secret
+              key: AWS_ACCESS_KEY_ID
+              optional: true
+        - name: AWS_SECRET_ACCESS_KEY
+          valueFrom:
+            secretKeyRef:
+              name: storage-secret
+              key: AWS_SECRET_ACCESS_KEY
+              optional: true
+        - name: S3_ENDPOINT
+          value: {{ .Values.storage.s3.endpoint | quote }}
+        - name: S3_USE_HTTPS
+          value: {{ .Values.storage.s3.useSSL | quote }}
+        - name: S3_VERIFY_SSL
+          value: {{ .Values.storage.s3.verifySSL | quote }}
+        {{- end }}
+        volumeMounts:
+        - name: webhook-certs
+          mountPath: /tmp/k8s-webhook-server/serving-certs
+          readOnly: true
+        {{- if .Values.monitoring.openTelemetry.enabled }}
+        - name: otel-config
+          mountPath: /etc/otel
+          readOnly: true
+        {{- end }}
+        resources:
+          {{- toYaml .Values.kserve.controller.resources | nindent 10 }}
+        livenessProbe:
+          httpGet:
+            path: /healthz
+            port: health-probe
+          initialDelaySeconds: 30
+          periodSeconds: 10
+          timeoutSeconds: 5
+          failureThreshold: 3
+        readinessProbe:
+          httpGet:
+            path: /readyz
+            port: health-probe
+          initialDelaySeconds: 15
+          periodSeconds: 5
+          timeoutSeconds: 5
+          failureThreshold: 3
+      volumes:
+      - name: webhook-certs
+        secret:
+          secretName: kserve-serving-cert
+          optional: true
+      {{- if .Values.monitoring.openTelemetry.enabled }}
+      - name: otel-config
+        configMap:
+          name: otel-config
+      {{- end }}
+      nodeSelector:
+        {{- toYaml .Values.kserve.controller.nodeSelector | nindent 8 }}
+      tolerations:
+        {{- toYaml .Values.kserve.controller.tolerations | nindent 8 }}
+      affinity:
+        {{- toYaml .Values.kserve.controller.affinity | nindent 8 }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: kserve-webhook-server
+  namespace: {{ .Values.global.namespace }}
+  labels:
+    app: kserve-webhook-server
+    app.kubernetes.io/component: webhook
+    app.kubernetes.io/name: kserve
+    app.kubernetes.io/version: {{ .Chart.AppVersion }}
+spec:
+  replicas: {{ .Values.kserve.webhook.replicaCount }}
+  selector:
+    matchLabels:
+      app: kserve-webhook-server
+      app.kubernetes.io/component: webhook
+      app.kubernetes.io/name: kserve
+  template:
+    metadata:
+      labels:
+        app: kserve-webhook-server
+        app.kubernetes.io/component: webhook
+        app.kubernetes.io/name: kserve
+        app.kubernetes.io/version: {{ .Chart.AppVersion }}
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "{{ .Values.monitoring.prometheus.port }}"
+        prometheus.io/path: "{{ .Values.monitoring.prometheus.path }}"
+    spec:
+      serviceAccountName: kserve-webhook-server
+      securityContext:
+        {{- toYaml .Values.security.podSecurityContext | nindent 8 }}
+      containers:
+      - name: webhook-server
+        image: "{{ .Values.kserve.webhook.image.repository }}:{{ .Values.kserve.webhook.image.tag }}"
+        imagePullPolicy: {{ .Values.kserve.webhook.image.pullPolicy }}
+        command:
+        - /webhook
+        args:
+        - --zap-log-level={{ .Values.logging.level }}
+        - --zap-development={{ .Values.logging.zap.development }}
+        - --zap-encoder={{ .Values.logging.format }}
+        ports:
+        - containerPort: {{ .Values.kserve.webhook.port }}
+          name: webhook-server
+          protocol: TCP
+        - containerPort: {{ .Values.monitoring.prometheus.port }}
+          name: metrics
+          protocol: TCP
+        securityContext:
+          {{- toYaml .Values.security.containerSecurityContext | nindent 10 }}
+        env:
+        - name: POD_NAME
+          valueFrom:
+            fieldRef:
+              fieldPath: metadata.name
+        - name: POD_NAMESPACE
+          valueFrom:
+            fieldRef:
+              fieldPath: metadata.namespace
+        volumeMounts:
+        - name: webhook-certs
+          mountPath: /tmp/k8s-webhook-server/serving-certs
+          readOnly: true
+        resources:
+          {{- toYaml .Values.kserve.webhook.resources | nindent 10 }}
+        livenessProbe:
+          httpGet:
+            path: /healthz
+            port: webhook-server
+            scheme: HTTPS
+          initialDelaySeconds: 30
+          periodSeconds: 10
+          timeoutSeconds: 5
+          failureThreshold: 3
+        readinessProbe:
+          httpGet:
+            path: /readyz
+            port: webhook-server
+            scheme: HTTPS
+          initialDelaySeconds: 15
+          periodSeconds: 5
+          timeoutSeconds: 5
+          failureThreshold: 3
+      volumes:
+      - name: webhook-certs
+        secret:
+          secretName: kserve-serving-cert
+          optional: true
+      nodeSelector:
+        {{- toYaml .Values.kserve.webhook.nodeSelector | nindent 8 }}
+      tolerations:
+        {{- toYaml .Values.kserve.webhook.tolerations | nindent 8 }}
+      affinity:
+        {{- toYaml .Values.kserve.webhook.affinity | nindent 8 }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: kserve-webhook-server-service
+  namespace: {{ .Values.global.namespace }}
+  labels:
+    app: kserve-webhook-server
+    app.kubernetes.io/component: webhook
+    app.kubernetes.io/name: kserve
+  annotations:
+    {{- if .Values.istio.enabled }}
+    sidecar.istio.io/inject: "true"
+    {{- end }}
+spec:
+  type: ClusterIP
+  ports:
+  - name: https
+    port: 443
+    targetPort: {{ .Values.kserve.webhook.port }}
+    protocol: TCP
+  selector:
+    app: kserve-webhook-server
+    app.kubernetes.io/component: webhook
+    app.kubernetes.io/name: kserve
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: kserve-controller
+  namespace: {{ .Values.global.namespace }}
+  labels:
+    app: kserve-controller
+    app.kubernetes.io/component: controller
+    app.kubernetes.io/name: kserve
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: kserve-webhook-server
+  namespace: {{ .Values.global.namespace }}
+  labels:
+    app: kserve-webhook-server
+    app.kubernetes.io/component: webhook
+    app.kubernetes.io/name: kserve
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: kserve-controller
+  labels:
+    app: kserve-controller
+    app.kubernetes.io/component: controller
+    app.kubernetes.io/name: kserve
+rules:
+- apiGroups: [""]
+  resources: ["pods", "services", "endpoints", "configmaps", "secrets"]
+  verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+- apiGroups: [""]
+  resources: ["events"]
+  verbs: ["create", "patch"]
+- apiGroups: ["apps"]
+  resources: ["deployments", "replicasets"]
+  verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+- apiGroups: ["serving.kserve.io"]
+  resources: ["inferenceservices", "inferenceservices/status", "inferenceservices/finalizers"]
+  verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+- apiGroups: ["serving.kserve.io"]
+  resources: ["servingruntimes", "servingruntimes/status"]
+  verbs: ["get", "list", "watch"]
+- apiGroups: ["serving.kserve.io"]
+  resources: ["clusterservingruntimes", "clusterservingruntimes/status"]
+  verbs: ["get", "list", "watch"]
+- apiGroups: ["serving.knative.dev"]
+  resources: ["services", "services/status", "configurations", "configurations/status", "revisions", "revisions/status"]
+  verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+- apiGroups: ["networking.istio.io"]
+  resources: ["virtualservices", "virtualservices/status"]
+  verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+- apiGroups: ["coordination.k8s.io"]
+  resources: ["leases"]
+  verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: kserve-controller
+  labels:
+    app: kserve-controller
+    app.kubernetes.io/component: controller
+    app.kubernetes.io/name: kserve
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: kserve-controller
+subjects:
+- kind: ServiceAccount
+  name: kserve-controller
+  namespace: {{ .Values.global.namespace }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: kserve-webhook-server
+  labels:
+    app: kserve-webhook-server
+    app.kubernetes.io/component: webhook
+    app.kubernetes.io/name: kserve
+rules:
+- apiGroups: [""]
+  resources: ["configmaps", "secrets"]
+  verbs: ["get", "list", "watch"]
+- apiGroups: ["admissionregistration.k8s.io"]
+  resources: ["validatingwebhookconfigurations", "mutatingwebhookconfigurations"]
+  verbs: ["get", "list", "watch", "update"]
+- apiGroups: ["serving.kserve.io"]
+  resources: ["inferenceservices", "servingruntimes", "clusterservingruntimes"]
+  verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: kserve-webhook-server
+  labels:
+    app: kserve-webhook-server
+    app.kubernetes.io/component: webhook
+    app.kubernetes.io/name: kserve
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: kserve-webhook-server
+subjects:
+- kind: ServiceAccount
+  name: kserve-webhook-server
+  namespace: {{ .Values.global.namespace }}

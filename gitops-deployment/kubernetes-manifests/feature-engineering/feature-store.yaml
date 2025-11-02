@@ -45,11 +45,13 @@ spec:
               key: secretKey
         resources:
           requests:
-            memory: "512Mi"
-            cpu: "250m"
+            memory: "256Mi"
+            cpu: "200m"
+            ephemeral-storage: "500Mi"
           limits:
-            memory: "1Gi"
-            cpu: "500m"
+            memory: "768Mi"
+            cpu: "800m"
+            ephemeral-storage: "1Gi"
         livenessProbe:
           exec:
             command:

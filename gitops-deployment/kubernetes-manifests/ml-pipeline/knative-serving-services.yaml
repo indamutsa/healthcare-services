@@ -1,0 +1,179 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: knative-controller
+  namespace: knative-serving
+  labels:
+    app: knative-controller
+    app.kubernetes.io/component: controller
+    app.kubernetes.io/name: knative-serving
+    app.kubernetes.io/version: "1.10.0"
+spec:
+  type: ClusterIP
+  ports:
+  - name: http
+    port: 9090
+    protocol: TCP
+    targetPort: 9090
+  - name: https
+    port: 8443
+    protocol: TCP
+    targetPort: 8443
+  selector:
+    app: knative-controller
+    app.kubernetes.io/component: controller
+    app.kubernetes.io/name: knative-serving
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: knative-activator
+  namespace: knative-serving
+  labels:
+    app: knative-activator
+    app.kubernetes.io/component: activator
+    app.kubernetes.io/name: knative-serving
+    app.kubernetes.io/version: "1.10.0"
+spec:
+  type: ClusterIP
+  ports:
+  - name: http
+    port: 80
+    protocol: TCP
+    targetPort: 8012
+  - name: https
+    port: 443
+    protocol: TCP
+    targetPort: 8013
+  - name: http-probe
+    port: 8010
+    protocol: TCP
+    targetPort: 8010
+  selector:
+    app: knative-activator
+    app.kubernetes.io/component: activator
+    app.kubernetes.io/name: knative-serving
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: knative-autoscaler
+  namespace: knative-serving
+  labels:
+    app: knative-autoscaler
+    app.kubernetes.io/component: autoscaler
+    app.kubernetes.io/name: knative-serving
+    app.kubernetes.io/version: "1.10.0"
+spec:
+  type: ClusterIP
+  ports:
+  - name: http
+    port: 8080
+    protocol: TCP
+    targetPort: 8080
+  - name: https
+    port: 8443
+    protocol: TCP
+    targetPort: 8443
+  - name: profiling
+    port: 8008
+    protocol: TCP
+    targetPort: 8008
+  selector:
+    app: knative-autoscaler
+    app.kubernetes.io/component: autoscaler
+    app.kubernetes.io/name: knative-serving
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: knative-webhook
+  namespace: knative-serving
+  labels:
+    app: knative-webhook
+    app.kubernetes.io/component: webhook
+    app.kubernetes.io/name: knative-serving
+    app.kubernetes.io/version: "1.10.0"
+spec:
+  type: ClusterIP
+  ports:
+  - name: https
+    port: 443
+    protocol: TCP
+    targetPort: 8443
+  selector:
+    app: knative-webhook
+    app.kubernetes.io/component: webhook
+    app.kubernetes.io/name: knative-serving
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: kserve-webhook-server-service
+  namespace: kserve-system
+  labels:
+    app: kserve-controller
+    app.kubernetes.io/component: webhook
+    app.kubernetes.io/name: kserve
+    app.kubernetes.io/version: "v0.11.0"
+spec:
+  type: ClusterIP
+  ports:
+  - name: https
+    port: 9443
+    protocol: TCP
+    targetPort: 9443
+  selector:
+    app: kserve-controller
+    app.kubernetes.io/component: webhook
+    app.kubernetes.io/name: kserve
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: knative-ingressgateway
+  namespace: istio-system
+  labels:
+    app: knative-ingressgateway
+    istio: ingressgateway
+    app.kubernetes.io/component: ingressgateway
+    app.kubernetes.io/name: knative-serving
+spec:
+  type: LoadBalancer
+  ports:
+  - name: http2
+    port: 80
+    protocol: TCP
+    targetPort: 80
+  - name: https
+    port: 443
+    protocol: TCP
+    targetPort: 443
+  selector:
+    app: knative-ingressgateway
+    istio: ingressgateway
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: knative-localgateway
+  namespace: istio-system
+  labels:
+    app: knative-localgateway
+    istio: knative-localgateway
+    app.kubernetes.io/component: localgateway
+    app.kubernetes.io/name: knative-serving
+spec:
+  type: ClusterIP
+  ports:
+  - name: http2
+    port: 80
+    protocol: TCP
+    targetPort: 80
+  - name: https
+    port: 443
+    protocol: TCP
+    targetPort: 443
+  selector:
+    app: knative-localgateway
+    istio: knative-localgateway

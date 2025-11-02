@@ -1,0 +1,71 @@
+apiVersion: admissionregistration.k8s.io/v1
+kind: MutatingWebhookConfiguration
+metadata:
+  name: kserve-mutating-webhook-configuration
+  annotations:
+    cert-manager.io/inject-ca-from: kserve-system/kserve-serving-cert
+webhooks:
+- name: inferenceservice.kserve-webhook-server.mutator
+  rules:
+  - operations: ["CREATE", "UPDATE"]
+    apiGroups: ["serving.kserve.io"]
+    apiVersions: ["v1beta1"]
+    resources: ["inferenceservices"]
+  clientConfig:
+    service:
+      name: kserve-webhook-server-service
+      namespace: kserve-system
+      path: "/mutate-inferenceservice"
+    caBundle: Cg==
+  admissionReviewVersions: ["v1", "v1beta1"]
+  sideEffects: None
+  failurePolicy: Fail
+  timeoutSeconds: 30
+- name: trainedmodel.kserve-webhook-server.mutator
+  rules:
+  - operations: ["CREATE", "UPDATE"]
+    apiGroups: ["serving.kserve.io"]
+    apiVersions: ["v1alpha1"]
+    resources: ["trainedmodels"]
+  clientConfig:
+    service:
+      name: kserve-webhook-server-service
+      namespace: kserve-system
+      path: "/mutate-trainedmodel"
+    caBundle: Cg==
+  admissionReviewVersions: ["v1", "v1beta1"]
+  sideEffects: None
+  failurePolicy: Fail
+  timeoutSeconds: 30
+- name: clusterservingruntimes.kserve-webhook-server.mutator
+  rules:
+  - operations: ["CREATE", "UPDATE"]
+    apiGroups: ["serving.kserve.io"]
+    apiVersions: ["v1alpha1"]
+    resources: ["clusterservingruntimes"]
+  clientConfig:
+    service:
+      name: kserve-webhook-server-service
+      namespace: kserve-system
+      path: "/mutate-clusterservingruntime"
+    caBundle: Cg==
+  admissionReviewVersions: ["v1", "v1beta1"]
+  sideEffects: None
+  failurePolicy: Fail
+  timeoutSeconds: 30
+- name: servingruntimes.kserve-webhook-server.mutator
+  rules:
+  - operations: ["CREATE", "UPDATE"]
+    apiGroups: ["serving.kserve.io"]
+    apiVersions: ["v1alpha1"]
+    resources: ["servingruntimes"]
+  clientConfig:
+    service:
+      name: kserve-webhook-server-service
+      namespace: kserve-system
+      path: "/mutate-servingruntime"
+    caBundle: Cg==
+  admissionReviewVersions: ["v1", "v1beta1"]
+  sideEffects: None
+  failurePolicy: Fail
+  timeoutSeconds: 30

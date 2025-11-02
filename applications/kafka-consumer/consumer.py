@@ -16,6 +16,40 @@ import yaml
 from kafka import KafkaConsumer
 from kafka.errors import KafkaError
 from s3_writer import S3Writer
+from prometheus_client import Counter, Histogram, Gauge, start_http_server
+
+# Metrics for Kafka consumer
+MESSAGES_CONSUMED = Counter(
+    'kafka_consumer_messages_consumed_total',
+    'Total number of messages consumed',
+    ['topic']
+)
+
+CONSUMER_ERRORS = Counter(
+    'kafka_consumer_errors_total',
+    'Total number of consumer errors',
+    ['error_type']
+)
+
+BATCH_SIZE = Histogram(
+    'kafka_consumer_batch_size',
+    'Size of consumed batches',
+    ['topic'],
+    buckets=[1, 10, 50, 100, 500, 1000]
+)
+
+CONSUMER_LAG = Gauge(
+    'kafka_consumer_lag_messages',
+    'Number of messages lagging behind',
+    ['topic', 'partition']
+)
+
+PROCESSING_LATENCY = Histogram(
+    'kafka_consumer_processing_latency_seconds',
+    'Latency of message processing',
+    ['topic'],
+    buckets=[0.001, 0.005, 0.01, 0.05, 0.1, 0.5, 1.0, 5.0]
+)
 
 # Configure logging
 logging.basicConfig(
@@ -23,6 +57,10 @@ logging.basicConfig(
     format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
 )
 logger = logging.getLogger(__name__)
+
+# Start metrics server
+start_http_server(8001)
+logger.info("Prometheus metrics server started on port 8001")
 
 
 class ClinicalDataConsumer:

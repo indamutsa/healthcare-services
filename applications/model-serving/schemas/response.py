@@ -33,3 +33,4 @@ class PredictionResponse(BaseModel):
     model: ModelMetadata
     results: List[PredictionResult]
     cached: bool = Field(False, description="Indicates whether predictions were served from cache")
+    serving_platform: str = Field("fastapi", description="Serving platform used: kserve or fastapi")

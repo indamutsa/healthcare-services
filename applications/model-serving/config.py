@@ -45,6 +45,19 @@ class ServiceSettings(BaseSettings):
     # Security
     api_key: Optional[str] = Field(None, env="MODEL_API_KEY")
 
+    # KServe configuration
+    kserve_url: str = Field(
+        "http://kserve-clinical-risk-model.clinical-mlops.svc.cluster.local", 
+        env="KSERVE_URL"
+    )
+    kserve_timeout: int = Field(30, env="KSERVE_TIMEOUT")
+    
+    # FastAPI fallback configuration
+    fastapi_fallback_url: str = Field(
+        "http://model-serving.clinical-mlops.svc.cluster.local",
+        env="FASTAPI_FALLBACK_URL"
+    )
+
     class Config:
         env_file = ".env"
         env_file_encoding = "utf-8"

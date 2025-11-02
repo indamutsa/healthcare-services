@@ -1,0 +1,23 @@
+apiVersion: v2
+name: kserve
+description: Helm chart for KServe model serving platform
+type: application
+version: 0.11.0
+appVersion: "v0.11.0"
+home: https://github.com/kserve/kserve
+sources:
+  - https://github.com/kserve/kserve
+maintainers:
+  - name: KServe Team
+    email: kserve@googlegroups.com
+keywords:
+  - kubernetes
+  - machine learning
+  - model serving
+  - inference
+  - kserve
+dependencies:
+  - name: cert-manager
+    version: "1.12.2"
+    repository: "https://charts.jetstack.io"
+    condition: cert-manager.enabled

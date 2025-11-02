@@ -1,0 +1,6 @@
+outs:
+- md5: 041fd06d023fca2e49848c68cacc24d6.dir
+  size: 3970
+  nfiles: 1
+  hash: md5
+  path: date=2025-10-30

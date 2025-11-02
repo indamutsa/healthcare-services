@@ -38,6 +38,15 @@ spec:
         volumeMounts:
         - name: minio-data
           mountPath: /data
+        resources:
+          requests:
+            cpu: 100m
+            memory: 256Mi
+            ephemeral-storage: 1Gi
+          limits:
+            cpu: 500m
+            memory: 512Mi
+            ephemeral-storage: 2Gi
         livenessProbe:
           exec:
             command:
@@ -111,4 +120,13 @@ spec:
           mc anonymous set download myminio/dvc-storage
           echo '✅ Buckets successfully configured:'
           mc ls myminio/
+        resources:
+          requests:
+            cpu: 50m
+            memory: 64Mi
+            ephemeral-storage: 100Mi
+          limits:
+            cpu: 200m
+            memory: 128Mi
+            ephemeral-storage: 500Mi
       restartPolicy: Never

@@ -1,0 +1,238 @@
+apiVersion: networking.istio.io/v1beta1
+kind: DestinationRule
+metadata:
+  name: model-serving-dr
+  namespace: kserve-system
+spec:
+  host: model-serving-stable
+  trafficPolicy:
+    loadBalancer:
+      simple: LEAST_CONN
+    connectionPool:
+      tcp:
+        maxConnections: 100
+        connectTimeout: 30s
+      http:
+        http1MaxPendingRequests: 50
+        maxRequestsPerConnection: 10
+        maxRetries: 3
+    circuitBreaker:
+      consecutiveErrors: 5
+      interval: 30000ms
+      baseEjectionTime: 30000ms
+      maxEjectionPercent: 50
+      minHealthPercent: 50
+    outlierDetection:
+      consecutive5xxErrors: 5
+      interval: 30000ms
+      baseEjectionTime: 30000ms
+      maxEjectionPercent: 30
+      minHealthPercent: 60
+    tls:
+      mode: ISTIO_MUTUAL
+---
+apiVersion: networking.istio.io/v1beta1
+kind: DestinationRule
+metadata:
+  name: model-serving-canary-dr
+  namespace: kserve-system
+spec:
+  host: model-serving-canary
+  trafficPolicy:
+    loadBalancer:
+      simple: ROUND_ROBIN
+    connectionPool:
+      tcp:
+        maxConnections: 50
+        connectTimeout: 30s
+      http:
+        http1MaxPendingRequests: 25
+        maxRequestsPerConnection: 5
+        maxRetries: 2
+    circuitBreaker:
+      consecutiveErrors: 3
+      interval: 15000ms
+      baseEjectionTime: 15000ms
+      maxEjectionPercent: 25
+      minHealthPercent: 70
+    outlierDetection:
+      consecutive5xxErrors: 3
+      interval: 15000ms
+      baseEjectionTime: 15000ms
+      maxEjectionPercent: 20
+      minHealthPercent: 80
+    tls:
+      mode: ISTIO_MUTUAL
+---
+apiVersion: networking.istio.io/v1beta1
+kind: DestinationRule
+metadata:
+  name: ml-pipeline-dr
+  namespace: kserve-system
+spec:
+  host: ml-pipeline-active
+  trafficPolicy:
+    loadBalancer:
+      simple: LEAST_CONN
+    connectionPool:
+      tcp:
+        maxConnections: 200
+        connectTimeout: 45s
+      http:
+        http1MaxPendingRequests: 100
+        maxRequestsPerConnection: 20
+        maxRetries: 3
+    circuitBreaker:
+      consecutiveErrors: 3
+      interval: 60000ms
+      baseEjectionTime: 60000ms
+      maxEjectionPercent: 40
+      minHealthPercent: 60
+    outlierDetection:
+      consecutive5xxErrors: 4
+      interval: 45000ms
+      baseEjectionTime: 45000ms
+      maxEjectionPercent: 25
+      minHealthPercent: 70
+    tls:
+      mode: ISTIO_MUTUAL
+---
+apiVersion: networking.istio.io/v1beta1
+kind: DestinationRule
+metadata:
+  name: ml-pipeline-preview-dr
+  namespace: kserve-system
+spec:
+  host: ml-pipeline-preview
+  trafficPolicy:
+    loadBalancer:
+      simple: ROUND_ROBIN
+    connectionPool:
+      tcp:
+        maxConnections: 100
+        connectTimeout: 30s
+      http:
+        http1MaxPendingRequests: 50
+        maxRequestsPerConnection: 10
+        maxRetries: 2
+    circuitBreaker:
+      consecutiveErrors: 2
+      interval: 30000ms
+      baseEjectionTime: 30000ms
+      maxEjectionPercent: 20
+      minHealthPercent: 80
+    outlierDetection:
+      consecutive5xxErrors: 2
+      interval: 30000ms
+      baseEjectionTime: 30000ms
+      maxEjectionPercent: 15
+      minHealthPercent: 85
+    tls:
+      mode: ISTIO_MUTUAL
+---
+apiVersion: networking.istio.io/v1beta1
+kind: DestinationRule
+metadata:
+  name: knative-serving-dr
+  namespace: knative-serving
+spec:
+  host: knative-controller
+  trafficPolicy:
+    loadBalancer:
+      simple: LEAST_CONN
+    connectionPool:
+      tcp:
+        maxConnections: 50
+        connectTimeout: 30s
+    tls:
+      mode: ISTIO_MUTUAL
+---
+apiVersion: networking.istio.io/v1beta1
+kind: DestinationRule
+metadata:
+  name: knative-activator-dr
+  namespace: knative-serving
+spec:
+  host: knative-activator
+  trafficPolicy:
+    loadBalancer:
+      simple: ROUND_ROBIN
+    connectionPool:
+      tcp:
+        maxConnections: 100
+        connectTimeout: 30s
+        keepAlive:
+          time: 7200s
+          timeout: 20s
+          interval: 10s
+      http:
+        http1MaxPendingRequests: 200
+        maxRequestsPerConnection: 50
+        idleTimeout: 300s
+    tls:
+      mode: ISTIO_MUTUAL
+---
+apiVersion: networking.istio.io/v1beta1
+kind: DestinationRule
+metadata:
+  name: knative-autoscaler-dr
+  namespace: knative-serving
+spec:
+  host: knative-autoscaler
+  trafficPolicy:
+    loadBalancer:
+      simple: LEAST_CONN
+    connectionPool:
+      tcp:
+        maxConnections: 30
+        connectTimeout: 30s
+    tls:
+      mode: ISTIO_MUTUAL
+---
+apiVersion: networking.istio.io/v1beta1
+kind: DestinationRule
+metadata:
+  name: kserve-webhook-dr
+  namespace: kserve-system
+spec:
+  host: kserve-webhook-server-service
+  trafficPolicy:
+    loadBalancer:
+      simple: ROUND_ROBIN
+    connectionPool:
+      tcp:
+        maxConnections: 20
+        connectTimeout: 30s
+    tls:
+      mode: ISTIO_MUTUAL
+---
+apiVersion: networking.istio.io/v1beta1
+kind: DestinationRule
+metadata:
+  name: model-subset-dr
+  namespace: kserve-system
+spec:
+  host: model-serving-stable
+  trafficPolicy:
+    loadBalancer:
+      consistentHash:
+        useSourceIp: true
+    connectionPool:
+      tcp:
+        maxConnections: 150
+        connectTimeout: 30s
+      http:
+        http1MaxPendingRequests: 75
+        maxRequestsPerConnection: 15
+    tls:
+      mode: ISTIO_MUTUAL
+  subsets:
+  - name: v1
+    labels:
+      version: v1
+  - name: v2
+    labels:
+      version: v2
+  - name: canary
+    labels:
+      version: canary

@@ -4,11 +4,23 @@ Main workflow for processing clinical trial data through the MLOps pipeline
 """
 
 from datetime import datetime, timedelta
+import logging
+import json
+import os
+from pathlib import Path
+from typing import Any, Dict
+import pandas as pd
 from airflow import DAG
 from airflow.operators.python import PythonOperator
 from airflow.operators.dummy import DummyOperator
 from airflow.operators.bash import BashOperator
 from airflow.utils.dates import days_ago
+
+# Import component implementations for realistic processing
+from orchestration.kubeflow.components.data_validation import validate_data as component_validate
+from orchestration.kubeflow.components.feature_engineering import engineer_features
+from orchestration.kubeflow.components.train_model import train_model as component_train_model
+from orchestration.kubeflow.components.evaluate_model import evaluate_model as component_evaluate_model
 
 # Import custom operators
 try:
@@ -27,39 +39,190 @@ except ImportError:
         CUSTOM_OPERATORS_AVAILABLE = False
 
 
-def validate_clinical_data():
-    """Validate incoming clinical data"""
-    print("Validating clinical data...")
-    # Simulate validation logic
-    return {"valid": True, "records_processed": 1000}
+def _resolve_data_source() -> str:
+    repo_root = Path(__file__).resolve().parents[3]
+    candidates = [
+        Path(os.getenv("CLINICAL_DATA_SOURCE", "")),
+        repo_root / "data" / "bronze" / "clinical_vitals" / "date=2025-10-30" / "clinical_vitals_sample.parquet",
+        Path("/opt/airflow/dags/data/bronze/clinical_vitals/date=2025-10-30/clinical_vitals_sample.parquet"),
+    ]
+    for candidate in candidates:
+        if candidate and candidate.exists():
+            return str(candidate)
+    return ""
 
 
-def extract_features():
-    """Extract features from clinical data"""
-    print("Extracting features from clinical data...")
-    # Simulate feature extraction
-    return {"features_extracted": 50, "feature_store_updated": True}
+def _resolve_artifact_root() -> Path:
+    repo_root = Path(__file__).resolve().parents[3]
+    candidates = [
+        Path(os.getenv("CLINICAL_ARTIFACT_ROOT", "")),
+        repo_root / "data" / "artifacts" / "airflow",
+        Path("/opt/airflow/dags/data/artifacts"),
+    ]
+    for candidate in candidates:
+        if not candidate:
+            continue
+        try:
+            candidate.mkdir(parents=True, exist_ok=True)
+            return candidate
+        except PermissionError:
+            continue
+    fallback = Path("/tmp/clinical_artifacts")
+    fallback.mkdir(parents=True, exist_ok=True)
+    return fallback
 
 
-def train_model():
-    """Train machine learning model"""
-    print("Training machine learning model...")
-    # Simulate model training
-    return {"model_trained": True, "accuracy": 0.85}
+DATA_SOURCE_PATH = _resolve_data_source()
+ARTIFACT_ROOT = _resolve_artifact_root()
 
 
-def evaluate_model():
-    """Evaluate model performance"""
-    print("Evaluating model performance...")
-    # Simulate model evaluation
-    return {"evaluation_complete": True, "metrics": {"accuracy": 0.85, "precision": 0.82, "recall": 0.88}}
+def _compute_validation_split(df: pd.DataFrame, validation_fraction: float = 0.2) -> Dict[str, pd.DataFrame]:
+    """Return train/validation dataframes honoring minimum sizes."""
+    validation_fraction = max(min(validation_fraction, 0.5), 0.05)
+    validation_size = max(int(len(df) * validation_fraction), 1)
+    validation_df = df.sample(validation_size, random_state=42)
+    training_df = df.drop(validation_df.index)
+
+    if training_df.empty:
+        training_df = validation_df.copy()
+
+    return {
+        "train": training_df.reset_index(drop=True),
+        "validation": validation_df.reset_index(drop=True),
+    }
 
 
-def deploy_model():
-    """Deploy model to serving environment"""
-    print("Deploying model to serving environment...")
-    # Simulate model deployment
-    return {"deployed": True, "model_version": "v1.0.0"}
+def validate_clinical_data(**_: Dict[str, Any]) -> Dict[str, Any]:
+    """Validate incoming clinical data using the shared component."""
+    validation_result = component_validate(
+        input_data_path=DATA_SOURCE_PATH,
+        fail_on_error=False,
+    )
+    return {
+        "is_valid": validation_result.is_valid,
+        "report_path": validation_result.validation_report.get("report_path"),
+        "total_records": validation_result.validation_report.get("total_records"),
+        "invalid_rows": validation_result.validation_report.get("invalid_rows"),
+    }
+
+
+def extract_features(**_: Dict[str, Any]) -> Dict[str, Any]:
+    """Extract features from clinical data and store them on disk."""
+    output_path = ARTIFACT_ROOT / "engineered_features.parquet"
+    feature_result = engineer_features(
+        input_data_path=DATA_SOURCE_PATH,
+        feature_config_path=None,
+        output_features_path=str(output_path),
+    )
+    return {
+        "features_path": feature_result.features_path,
+        "feature_count": feature_result.feature_count,
+        "feature_summary_path": feature_result.feature_summary_path,
+    }
+
+
+def prepare_training_split(**context: Dict[str, Any]) -> Dict[str, Any]:
+    """Persist train/validation splits for downstream components."""
+    ti = context["ti"]
+    features_info = ti.xcom_pull(task_ids="extract_features") or {}
+    features_path = features_info.get("features_path")
+
+    if not features_path or not Path(features_path).exists():
+        logging.warning("No engineered features found; skipping train/validation split.")
+        return {}
+
+    features_df = pd.read_parquet(features_path)
+    split = _compute_validation_split(
+        features_df,
+        validation_fraction=float(os.getenv("CLINICAL_VALIDATION_SPLIT", "0.2")),
+    )
+
+    training_path = ARTIFACT_ROOT / "training_features.parquet"
+    validation_path = ARTIFACT_ROOT / "validation_features.parquet"
+    split["train"].to_parquet(training_path, index=False)
+    split["validation"].to_parquet(validation_path, index=False)
+
+    logging.info(
+        "Persisted train/validation split to %s and %s",
+        training_path,
+        validation_path,
+    )
+
+    return {
+        "training_path": str(training_path),
+        "validation_path": str(validation_path),
+        "training_rows": int(split["train"].shape[0]),
+        "validation_rows": int(split["validation"].shape[0]),
+    }
+
+
+def train_model(**context: Dict[str, Any]) -> Dict[str, Any]:
+    """Train machine learning model using engineered features."""
+    ti = context["ti"]
+    split_info = ti.xcom_pull(task_ids="prepare_training_split") or {}
+    training_path = split_info.get("training_path")
+    validation_path = split_info.get("validation_path")
+    features_info = ti.xcom_pull(task_ids="extract_features") or {}
+    fallback_features_path = features_info.get("features_path", str(ARTIFACT_ROOT / "engineered_features.parquet"))
+    model_output_path = ARTIFACT_ROOT / "clinical_trial_predictor.joblib"
+
+    training_result = component_train_model(
+        training_data_path=training_path or fallback_features_path,
+        validation_data_path=validation_path or fallback_features_path,
+        model_type="random_forest",
+        hyperparameters=None,
+        output_model_path=str(model_output_path),
+    )
+    return {
+        "model_path": training_result.model_path,
+        "metrics_path": training_result.metrics_path,
+        "metrics": training_result.metrics,
+        "feature_importances_path": training_result.feature_importances_path,
+        "preprocessor_path": training_result.preprocessor_path,
+        "training_features_path": training_result.training_features_path,
+    }
+
+
+def evaluate_model(**context: Dict[str, Any]) -> Dict[str, Any]:
+    """Evaluate model performance on the held-out slice."""
+    ti = context["ti"]
+    model_info = ti.xcom_pull(task_ids="train_model") or {}
+    features_info = ti.xcom_pull(task_ids="extract_features") or {}
+    split_info = ti.xcom_pull(task_ids="prepare_training_split") or {}
+
+    evaluation_path = ARTIFACT_ROOT / "evaluation_report.json"
+    evaluation_result = component_evaluate_model(
+        model_path=model_info.get("model_path"),
+        test_data_path=split_info.get("validation_path") or features_info.get("features_path"),
+        metrics_output_path=str(evaluation_path),
+    )
+
+    return {
+        "metrics": evaluation_result.metrics,
+        "passed_threshold": evaluation_result.passed_threshold,
+        "evaluation_report_path": evaluation_result.evaluation_report_path,
+    }
+
+
+def deploy_model(**context: Dict[str, Any]) -> Dict[str, Any]:
+    """Generate a deployment manifest to emulate progressive delivery."""
+    ti = context["ti"]
+    model_info = ti.xcom_pull(task_ids="train_model") or {}
+    evaluation_info = ti.xcom_pull(task_ids="evaluate_model") or {}
+    manifest_path = ARTIFACT_ROOT / "deployment_manifest.json"
+
+    manifest = {
+        "model_path": model_info.get("model_path"),
+        "evaluation_report": evaluation_info.get("evaluation_report_path"),
+        "timestamp": datetime.utcnow().isoformat(),
+        "status": "staged" if evaluation_info.get("passed_threshold") else "hold",
+    }
+    manifest_path.write_text(json.dumps(manifest, indent=2))
+
+    return {
+        "deployment_manifest": str(manifest_path),
+        "deployment_status": manifest["status"],
+    }
 
 
 # Default arguments for the DAG
@@ -124,6 +287,11 @@ with DAG(
     extract_features_task = PythonOperator(
         task_id='extract_features',
         python_callable=extract_features
+    )
+
+    prepare_split_task = PythonOperator(
+        task_id='prepare_training_split',
+        python_callable=prepare_training_split
     )
     
     # MLflow experiment setup
@@ -195,9 +363,9 @@ with DAG(
     
     spark_data_processing >> extract_features_task
     
-    extract_features_task >> setup_mlflow_experiment
+    extract_features_task >> [prepare_split_task, setup_mlflow_experiment]
     
-    setup_mlflow_experiment >> train_model_task
+    [prepare_split_task, setup_mlflow_experiment] >> train_model_task
     
     train_model_task >> evaluate_model_task
     

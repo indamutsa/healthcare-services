@@ -1,0 +1,117 @@
+<mxfile host="app.diagrams.net">
+  <diagram name="MLOps Component Diagram" id="mlops-diagram">
+    <mxGraphModel dx="1280" dy="720" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1920" pageHeight="1080" math="0" shadow="0">
+      <root>
+        <mxCell id="0"/>
+        <mxCell id="1" parent="0"/>
+
+        <!-- Airflow -->
+        <mxCell id="airflow-group" value="Airflow" style="swimlane;fontStyle=1;childLayout=stackLayout;horizontal=1;resizeParent=1;" vertex="1" parent="1">
+          <mxGeometry x="100" y="20" width="240" height="120" as="geometry"/>
+        </mxCell>
+        <mxCell id="airflow-comp1" value="Data Ingestion &amp; ETL" style="rounded=1;whiteSpace=wrap;html=1;" vertex="1" parent="airflow-group">
+          <mxGeometry width="200" height="40" as="geometry"/>
+        </mxCell>
+        <mxCell id="airflow-comp2" value="Feature Engineering" style="rounded=1;whiteSpace=wrap;html=1;" vertex="1" parent="airflow-group">
+          <mxGeometry width="200" height="40" as="geometry"/>
+        </mxCell>
+
+        <!-- DVC + Git -->
+        <mxCell id="dvc-group" value="DVC + Git" style="swimlane;fontStyle=1;childLayout=stackLayout;horizontal=1;resizeParent=1;" vertex="1" parent="1">
+          <mxGeometry x="100" y="180" width="240" height="100" as="geometry"/>
+        </mxCell>
+        <mxCell id="dvc-comp1" value="Data Versioning" style="rounded=1;whiteSpace=wrap;html=1;" vertex="1" parent="dvc-group">
+          <mxGeometry width="200" height="40" as="geometry"/>
+        </mxCell>
+        <mxCell id="dvc-comp2" value="Lineage Tracking" style="rounded=1;whiteSpace=wrap;html=1;" vertex="1" parent="dvc-group">
+          <mxGeometry width="200" height="40" as="geometry"/>
+        </mxCell>
+
+        <!-- Kubeflow -->
+        <mxCell id="kubeflow-group" value="Kubeflow Pipelines" style="swimlane;fontStyle=1;childLayout=stackLayout;horizontal=1;resizeParent=1;" vertex="1" parent="1">
+          <mxGeometry x="100" y="320" width="280" height="160" as="geometry"/>
+        </mxCell>
+        <mxCell id="kf-comp1" value="Preprocessing" style="rounded=1;whiteSpace=wrap;html=1;" vertex="1" parent="kubeflow-group">
+          <mxGeometry width="260" height="40" as="geometry"/>
+        </mxCell>
+        <mxCell id="kf-comp2" value="Training &amp; Evaluation" style="rounded=1;whiteSpace=wrap;html=1;" vertex="1" parent="kubeflow-group">
+          <mxGeometry width="260" height="40" as="geometry"/>
+        </mxCell>
+        <mxCell id="kf-comp3" value="Model Packaging" style="rounded=1;whiteSpace=wrap;html=1;" vertex="1" parent="kubeflow-group">
+          <mxGeometry width="260" height="40" as="geometry"/>
+        </mxCell>
+
+        <!-- MLflow -->
+        <mxCell id="mlflow-group" value="MLflow" style="swimlane;fontStyle=1;childLayout=stackLayout;horizontal=1;resizeParent=1;" vertex="1" parent="1">
+          <mxGeometry x="100" y="520" width="300" height="140" as="geometry"/>
+        </mxCell>
+        <mxCell id="ml-comp1" value="Track metrics, params, artifacts" style="rounded=1;whiteSpace=wrap;html=1;" vertex="1" parent="mlflow-group">
+          <mxGeometry width="280" height="40" as="geometry"/>
+        </mxCell>
+        <mxCell id="ml-comp2" value="Model Registry (Staging → Prod)" style="rounded=1;whiteSpace=wrap;html=1;" vertex="1" parent="mlflow-group">
+          <mxGeometry width="280" height="40" as="geometry"/>
+        </mxCell>
+
+        <!-- ArgoCD -->
+        <mxCell id="argocd-group" value="ArgoCD" style="swimlane;fontStyle=1;childLayout=stackLayout;horizontal=1;resizeParent=1;" vertex="1" parent="1">
+          <mxGeometry x="100" y="700" width="280" height="100" as="geometry"/>
+        </mxCell>
+        <mxCell id="argocd-comp1" value="GitOps CI/CD" style="rounded=1;whiteSpace=wrap;html=1;" vertex="1" parent="argocd-group">
+          <mxGeometry width="260" height="40" as="geometry"/>
+        </mxCell>
+        <mxCell id="argocd-comp2" value="Monitor YAML changes" style="rounded=1;whiteSpace=wrap;html=1;" vertex="1" parent="argocd-group">
+          <mxGeometry width="260" height="40" as="geometry"/>
+        </mxCell>
+
+        <!-- KServe -->
+        <mxCell id="kserve-group" value="KServe" style="swimlane;fontStyle=1;childLayout=stackLayout;horizontal=1;resizeParent=1;" vertex="1" parent="1">
+          <mxGeometry x="100" y="840" width="320" height="160" as="geometry"/>
+        </mxCell>
+        <mxCell id="ks-comp1" value="REST Endpoint Deployment" style="rounded=1;whiteSpace=wrap;html=1;" vertex="1" parent="kserve-group">
+          <mxGeometry width="300" height="40" as="geometry"/>
+        </mxCell>
+        <mxCell id="ks-comp2" value="Autoscaling &amp; Canary rollout" style="rounded=1;whiteSpace=wrap;html=1;" vertex="1" parent="kserve-group">
+          <mxGeometry width="300" height="40" as="geometry"/>
+        </mxCell>
+        <mxCell id="ks-comp3" value="Model versioning" style="rounded=1;whiteSpace=wrap;html=1;" vertex="1" parent="kserve-group">
+          <mxGeometry width="300" height="40" as="geometry"/>
+        </mxCell>
+
+        <!-- Monitoring -->
+        <mxCell id="monitor-group" value="Prometheus + Grafana" style="swimlane;fontStyle=1;childLayout=stackLayout;horizontal=1;resizeParent=1;" vertex="1" parent="1">
+          <mxGeometry x="100" y="1020" width="340" height="120" as="geometry"/>
+        </mxCell>
+        <mxCell id="mon-comp1" value="Latency &amp; Errors Monitoring" style="rounded=1;whiteSpace=wrap;html=1;" vertex="1" parent="monitor-group">
+          <mxGeometry width="320" height="40" as="geometry"/>
+        </mxCell>
+        <mxCell id="mon-comp2" value="Drift detection + Alerting" style="rounded=1;whiteSpace=wrap;html=1;" vertex="1" parent="monitor-group">
+          <mxGeometry width="320" height="40" as="geometry"/>
+        </mxCell>
+
+        <!-- Airflow retraining -->
+        <mxCell id="airflow2-group" value="Airflow Retraining" style="swimlane;fontStyle=1;childLayout=stackLayout;horizontal=1;resizeParent=1;" vertex="1" parent="1">
+          <mxGeometry x="100" y="1180" width="340" height="140" as="geometry"/>
+        </mxCell>
+        <mxCell id="ar2-comp1" value="Receives alert from Prometheus" style="rounded=1;whiteSpace=wrap;html=1;" vertex="1" parent="airflow2-group">
+          <mxGeometry width="320" height="40" as="geometry"/>
+        </mxCell>
+        <mxCell id="ar2-comp2" value="Triggers Kubeflow retraining" style="rounded=1;whiteSpace=wrap;html=1;" vertex="1" parent="airflow2-group">
+          <mxGeometry width="320" height="40" as="geometry"/>
+        </mxCell>
+        <mxCell id="ar2-comp3" value="Updates DVC + Git" style="rounded=1;whiteSpace=wrap;html=1;" vertex="1" parent="airflow2-group">
+          <mxGeometry width="320" height="40" as="geometry"/>
+        </mxCell>
+
+        <!-- Connectors -->
+        <mxCell id="c1" edge="1" source="airflow-group" target="dvc-group" style="endArrow=block;" parent="1"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="c2" edge="1" source="dvc-group" target="kubeflow-group" style="endArrow=block;" parent="1"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="c3" edge="1" source="kubeflow-group" target="mlflow-group" style="endArrow=block;" parent="1"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="c4" edge="1" source="mlflow-group" target="argocd-group" style="endArrow=block;" parent="1"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="c5" edge="1" source="argocd-group" target="kserve-group" style="endArrow=block;" parent="1"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="c6" edge="1" source="kserve-group" target="monitor-group" style="endArrow=block;" parent="1"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="c7" edge="1" source="monitor-group" target="airflow2-group" style="endArrow=block;dashed=1;" value="Alert/Drift" parent="1"><mxGeometry relative="1" as="geometry"/></mxCell>
+
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

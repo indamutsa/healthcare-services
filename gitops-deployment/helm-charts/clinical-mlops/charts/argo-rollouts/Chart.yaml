@@ -1,0 +1,18 @@
+apiVersion: v2
+name: argo-rollouts
+description: Helm chart for Argo Rollouts with KServe integration
+type: application
+version: 2.32.0
+appVersion: "v2.32.0"
+home: https://github.com/argoproj/argo-rollouts
+sources:
+  - https://github.com/argoproj/argo-rollouts
+maintainers:
+  - name: Argo Project
+    email: cncf-argo-dev@lists.cncf.io
+keywords:
+  - kubernetes
+  - argoproj
+  - argo-rollouts
+  - progressive-delivery
+  - gitops

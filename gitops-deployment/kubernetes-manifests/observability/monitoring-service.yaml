@@ -37,11 +37,13 @@ spec:
           value: "0.95"
         resources:
           requests:
-            memory: "512Mi"
-            cpu: "250m"
+            memory: "64Mi"
+            cpu: "50m"
+            ephemeral-storage: "250Mi"
           limits:
-            memory: "1Gi"
-            cpu: "500m"
+            memory: "256Mi"
+            cpu: "300m"
+            ephemeral-storage: "500Mi"
         livenessProbe:
           httpGet:
             path: /health

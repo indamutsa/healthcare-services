@@ -10,6 +10,42 @@ import random
 import logging
 from datetime import datetime, timedelta
 from typing import Dict
+
+# Initialize metrics after imports
+from prometheus_client import Counter, Histogram, Gauge, start_http_server
+
+# Metrics for Kafka producer
+MESSAGES_PRODUCED = Counter(
+    'kafka_producer_messages_produced_total',
+    'Total number of messages produced',
+    ['topic']
+)
+
+PRODUCER_ERRORS = Counter(
+    'kafka_producer_errors_total',
+    'Total number of producer errors',
+    ['error_type']
+)
+
+MESSAGE_SIZE_BYTES = Histogram(
+    'kafka_producer_message_size_bytes',
+    'Size of produced messages in bytes',
+    ['topic'],
+    buckets=[100, 500, 1000, 5000, 10000, 50000]
+)
+
+PRODUCER_LATENCY = Histogram(
+    'kafka_producer_latency_seconds',
+    'Latency of message production',
+    ['topic'],
+    buckets=[0.001, 0.005, 0.01, 0.05, 0.1, 0.5, 1.0]
+)
+
+ACTIVE_PRODUCERS = Gauge(
+    'kafka_producer_active_count',
+    'Number of active producer instances'
+)
+
 import numpy as np
 from faker import Faker
 from kafka import KafkaProducer
@@ -23,6 +59,10 @@ logging.basicConfig(
 logger = logging.getLogger(__name__)
 
 fake = Faker()
+
+# Start metrics server
+start_http_server(8000)
+logger.info("Prometheus metrics server started on port 8000")
 
 
 # =============================================================================
@@ -291,15 +331,26 @@ class ClinicalKafkaProducer:
             topic: Kafka topic name
             message: Message payload (dict)
         """
+        start_time = time.time()
         try:
             future = self.producer.send(topic, value=message)
             record_metadata = future.get(timeout=60)
             
+            # Record metrics
+            latency = time.time() - start_time
+            message_size = len(json.dumps(message))
+            
+            MESSAGES_PRODUCED.labels(topic=topic).inc()
+            MESSAGE_SIZE_BYTES.labels(topic=topic).observe(message_size)
+            PRODUCER_LATENCY.labels(topic=topic).observe(latency)
+            
             logger.debug(
                 f"✓ Sent to {record_metadata.topic} "
-                f"[partition={record_metadata.partition}, offset={record_metadata.offset}]"
+                f"[partition={record_metadata.partition}, offset={record_metadata.offset}] "
+                f"(size: {message_size} bytes, latency: {latency:.3f}s)"
             )
         except KafkaError as e:
+            PRODUCER_ERRORS.labels(error_type=type(e).__name__).inc()
             logger.error(f"✗ Failed to send message to {topic}: {e}")
     
     def run(self):

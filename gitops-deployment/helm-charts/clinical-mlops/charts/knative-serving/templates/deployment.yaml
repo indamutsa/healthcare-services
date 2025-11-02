@@ -1,0 +1,337 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: knative-controller
+  namespace: {{ include "knative-serving.namespace" . }}
+  labels:
+    {{- include "knative-serving.labels" . | nindent 4 }}
+    app.kubernetes.io/component: controller
+spec:
+  replicas: {{ .Values.controller.replicas }}
+  selector:
+    matchLabels:
+      {{- include "knative-serving.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: controller
+  template:
+    metadata:
+      labels:
+        {{- include "knative-serving.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: controller
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "{{ .Values.monitoring.prometheus.port }}"
+        prometheus.io/path: "{{ .Values.monitoring.prometheus.path }}"
+        {{- with .Values.controller.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+    spec:
+      serviceAccountName: knative-controller
+      securityContext:
+        {{- toYaml .Values.global.podSecurityContext | nindent 8 }}
+      containers:
+      - name: controller
+        image: "{{ .Values.controller.image.repository }}:{{ .Values.controller.image.tag }}"
+        imagePullPolicy: {{ .Values.controller.image.pullPolicy }}
+        command:
+        - /ko-app/controller
+        args:
+        - --log-level={{ .Values.monitoring.logging.level }}
+        - --log-format={{ .Values.monitoring.logging.format }}
+        - --config-logging=true
+        - --config-observability=true
+        - --autoscaler=true
+        - --kubeclient-qps=200
+        - --kubeclient-burst=300
+        ports:
+        - containerPort: 9090
+          name: metrics
+          protocol: TCP
+        - containerPort: 8008
+          name: profiling
+          protocol: TCP
+        securityContext:
+          {{- toYaml .Values.global.containerSecurityContext | nindent 10 }}
+        env:
+        - name: SYSTEM_NAMESPACE
+          valueFrom:
+            fieldRef:
+              fieldPath: metadata.namespace
+        - name: CONFIG_LOGGING_NAME
+          value: config-logging
+        - name: CONFIG_OBSERVABILITY_NAME
+          value: config-observability
+        - name: METRICS_DOMAIN
+          value: knative.dev/serving
+        - name: WEBHOOK_NAME
+          value: webhook
+        - name: WEBHOOK_PORT
+          value: "9443"
+        {{- with .Values.controller.env }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+        resources:
+          {{- toYaml .Values.controller.resources | nindent 10 }}
+        livenessProbe:
+          {{- toYaml .Values.controller.livenessProbe | nindent 10 }}
+        readinessProbe:
+          {{- toYaml .Values.controller.readinessProbe | nindent 10 }}
+      nodeSelector:
+        {{- toYaml .Values.controller.nodeSelector | nindent 8 }}
+      tolerations:
+        {{- toYaml .Values.controller.tolerations | nindent 8 }}
+      affinity:
+        {{- toYaml .Values.controller.affinity | nindent 8 }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: knative-activator
+  namespace: {{ include "knative-serving.namespace" . }}
+  labels:
+    {{- include "knative-serving.labels" . | nindent 4 }}
+    app.kubernetes.io/component: activator
+spec:
+  replicas: {{ .Values.activator.replicas }}
+  selector:
+    matchLabels:
+      {{- include "knative-serving.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: activator
+  template:
+    metadata:
+      labels:
+        {{- include "knative-serving.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: activator
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "{{ .Values.monitoring.prometheus.port }}"
+        prometheus.io/path: "{{ .Values.monitoring.prometheus.path }}"
+        {{- with .Values.activator.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+    spec:
+      serviceAccountName: knative-activator
+      securityContext:
+        {{- toYaml .Values.global.podSecurityContext | nindent 8 }}
+      containers:
+      - name: activator
+        image: "{{ .Values.activator.image.repository }}:{{ .Values.activator.image.tag }}"
+        imagePullPolicy: {{ .Values.activator.image.pullPolicy }}
+        command:
+        - /ko-app/activator
+        args:
+        - --log-level={{ .Values.monitoring.logging.level }}
+        - --log-format={{ .Values.monitoring.logging.format }}
+        - --config-logging=true
+        - --config-observability=true
+        - --http-port=8012
+        - --https-port=8013
+        - --probe-port=8010
+        ports:
+        - containerPort: 8012
+          name: http
+          protocol: TCP
+        - containerPort: 8013
+          name: https
+          protocol: TCP
+        - containerPort: 8010
+          name: probe
+          protocol: TCP
+        - containerPort: 9090
+          name: metrics
+          protocol: TCP
+        securityContext:
+          {{- toYaml .Values.global.containerSecurityContext | nindent 10 }}
+        env:
+        - name: SYSTEM_NAMESPACE
+          valueFrom:
+            fieldRef:
+              fieldPath: metadata.namespace
+        - name: CONFIG_LOGGING_NAME
+          value: config-logging
+        - name: CONFIG_OBSERVABILITY_NAME
+          value: config-observability
+        - name: METRICS_DOMAIN
+          value: knative.dev/serving
+        - name: ACTIVATOR_CONTAINER_CONCURRENCY
+          value: "10"
+        {{- with .Values.activator.env }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+        resources:
+          {{- toYaml .Values.activator.resources | nindent 10 }}
+        livenessProbe:
+          {{- toYaml .Values.activator.livenessProbe | nindent 10 }}
+        readinessProbe:
+          {{- toYaml .Values.activator.readinessProbe | nindent 10 }}
+      nodeSelector:
+        {{- toYaml .Values.activator.nodeSelector | nindent 8 }}
+      tolerations:
+        {{- toYaml .Values.activator.tolerations | nindent 8 }}
+      affinity:
+        {{- toYaml .Values.activator.affinity | nindent 8 }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: knative-autoscaler
+  namespace: {{ include "knative-serving.namespace" . }}
+  labels:
+    {{- include "knative-serving.labels" . | nindent 4 }}
+    app.kubernetes.io/component: autoscaler
+spec:
+  replicas: {{ .Values.autoscaler.replicas }}
+  selector:
+    matchLabels:
+      {{- include "knative-serving.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: autoscaler
+  template:
+    metadata:
+      labels:
+        {{- include "knative-serving.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: autoscaler
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "{{ .Values.monitoring.prometheus.port }}"
+        prometheus.io/path: "{{ .Values.monitoring.prometheus.path }}"
+        {{- with .Values.autoscaler.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+    spec:
+      serviceAccountName: knative-autoscaler
+      securityContext:
+        {{- toYaml .Values.global.podSecurityContext | nindent 8 }}
+      containers:
+      - name: autoscaler
+        image: "{{ .Values.autoscaler.image.repository }}:{{ .Values.autoscaler.image.tag }}"
+        imagePullPolicy: {{ .Values.autoscaler.image.pullPolicy }}
+        command:
+        - /ko-app/autoscaler
+        args:
+        - --log-level={{ .Values.monitoring.logging.level }}
+        - --log-format={{ .Values.monitoring.logging.format }}
+        - --config-logging=true
+        - --config-observability=true
+        - --enable-scale-to-zero={{ .Values.knative.serving.autoscaler.enableScaleToZero }}
+        - --scale-to-zero-grace-period={{ .Values.knative.serving.autoscaler.scaleToZeroGracePeriodSeconds }}
+        ports:
+        - containerPort: 8080
+          name: metrics
+          protocol: TCP
+        - containerPort: 8443
+          name: https
+          protocol: TCP
+        securityContext:
+          {{- toYaml .Values.global.containerSecurityContext | nindent 10 }}
+        env:
+        - name: SYSTEM_NAMESPACE
+          valueFrom:
+            fieldRef:
+              fieldPath: metadata.namespace
+        - name: CONFIG_LOGGING_NAME
+          value: config-logging
+        - name: CONFIG_OBSERVABILITY_NAME
+          value: config-observability
+        - name: METRICS_DOMAIN
+          value: knative.dev/serving
+        - name: ENABLE-PROFILING
+          value: "true"
+        {{- with .Values.autoscaler.env }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+        resources:
+          {{- toYaml .Values.autoscaler.resources | nindent 10 }}
+        livenessProbe:
+          {{- toYaml .Values.autoscaler.livenessProbe | nindent 10 }}
+        readinessProbe:
+          {{- toYaml .Values.autoscaler.readinessProbe | nindent 10 }}
+      nodeSelector:
+        {{- toYaml .Values.autoscaler.nodeSelector | nindent 8 }}
+      tolerations:
+        {{- toYaml .Values.autoscaler.tolerations | nindent 8 }}
+      affinity:
+        {{- toYaml .Values.autoscaler.affinity | nindent 8 }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: knative-webhook
+  namespace: {{ include "knative-serving.namespace" . }}
+  labels:
+    {{- include "knative-serving.labels" . | nindent 4 }}
+    app.kubernetes.io/component: webhook
+spec:
+  replicas: {{ .Values.webhook.replicas }}
+  selector:
+    matchLabels:
+      {{- include "knative-serving.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: webhook
+  template:
+    metadata:
+      labels:
+        {{- include "knative-serving.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: webhook
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "{{ .Values.monitoring.prometheus.port }}"
+        prometheus.io/path: "{{ .Values.monitoring.prometheus.path }}"
+        {{- with .Values.webhook.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+    spec:
+      serviceAccountName: knative-webhook
+      securityContext:
+        {{- toYaml .Values.global.podSecurityContext | nindent 8 }}
+      containers:
+      - name: webhook
+        image: "{{ .Values.webhook.image.repository }}:{{ .Values.webhook.image.tag }}"
+        imagePullPolicy: {{ .Values.webhook.image.pullPolicy }}
+        command:
+        - /ko-app/webhook
+        args:
+        - --log-level={{ .Values.monitoring.logging.level }}
+        - --log-format={{ .Values.monitoring.logging.format }}
+        - --config-logging=true
+        - --config-observability=true
+        - --port={{ .Values.webhook.port }}
+        ports:
+        - containerPort: {{ .Values.webhook.port }}
+          name: https
+          protocol: TCP
+        - containerPort: 8008
+          name: profiling
+          protocol: TCP
+        - containerPort: 9090
+          name: metrics
+          protocol: TCP
+        securityContext:
+          {{- toYaml .Values.global.containerSecurityContext | nindent 10 }}
+        env:
+        - name: SYSTEM_NAMESPACE
+          valueFrom:
+            fieldRef:
+              fieldPath: metadata.namespace
+        - name: CONFIG_LOGGING_NAME
+          value: config-logging
+        - name: CONFIG_OBSERVABILITY_NAME
+          value: config-observability
+        - name: METRICS_DOMAIN
+          value: knative.dev/serving
+        - name: WEBHOOK_NAME
+          value: webhook
+        - name: WEBHOOK_PORT
+          value: "{{ .Values.webhook.port }}"
+        {{- with .Values.webhook.env }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+        resources:
+          {{- toYaml .Values.webhook.resources | nindent 10 }}
+        livenessProbe:
+          {{- toYaml .Values.webhook.livenessProbe | nindent 10 }}
+        readinessProbe:
+          {{- toYaml .Values.webhook.readinessProbe | nindent 10 }}
+      nodeSelector:
+        {{- toYaml .Values.webhook.nodeSelector | nindent 8 }}
+      tolerations:
+        {{- toYaml .Values.webhook.tolerations | nindent 8 }}
+      affinity:
+        {{- toYaml .Values.webhook.affinity | nindent 8 }}

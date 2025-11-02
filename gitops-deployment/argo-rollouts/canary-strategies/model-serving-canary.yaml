@@ -1,0 +1,214 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Rollout
+metadata:
+  name: model-serving-rollout
+  namespace: kserve-system
+spec:
+  replicas: 3
+  strategy:
+    canary:
+      steps:
+      - setWeight: 20
+      - pause: {duration: 5m}
+      - analysis:
+          templates:
+          - templateName: model-performance-analysis
+          args:
+          - name: service-name
+            value: model-serving-canary
+      - setWeight: 50
+      - pause: {duration: 5m}
+      - analysis:
+          templates:
+          - templateName: model-performance-analysis
+          args:
+          - name: service-name
+            value: model-serving-canary
+      - setWeight: 80
+      - pause: {duration: 5m}
+      canaryService: model-serving-canary
+      stableService: model-serving-stable
+      trafficRouting:
+        istio:
+          virtualService:
+            name: model-serving-vs
+            routes:
+            - primary
+  selector:
+    matchLabels:
+      app: model-serving
+  template:
+    metadata:
+      labels:
+        app: model-serving
+        version: stable
+    spec:
+      containers:
+      - name: model-container
+        image: kserve/sklearnserver:v0.11.0
+        ports:
+        - containerPort: 8080
+          name: http
+        env:
+        - name: MODEL_NAME
+          value: "clinical-model"
+        - name: MODEL_BASE_PATH
+          value: "/mnt/models"
+        resources:
+          requests:
+            cpu: 100m
+            memory: 256Mi
+          limits:
+            cpu: 500m
+            memory: 512Mi
+        livenessProbe:
+          httpGet:
+            path: /v1/health/live
+            port: http
+          initialDelaySeconds: 30
+          periodSeconds: 10
+        readinessProbe:
+          httpGet:
+            path: /v1/health/ready
+            port: http
+          initialDelaySeconds: 10
+          periodSeconds: 5
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: model-serving-stable
+  namespace: kserve-system
+  labels:
+    app: model-serving
+    version: stable
+spec:
+  selector:
+    app: model-serving
+    version: stable
+  ports:
+  - name: http
+    port: 80
+    targetPort: 8080
+    protocol: TCP
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: model-serving-canary
+  namespace: kserve-system
+  labels:
+    app: model-serving
+    version: canary
+spec:
+  selector:
+    app: model-serving
+    version: canary
+  ports:
+  - name: http
+    port: 80
+    targetPort: 8080
+    protocol: TCP
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Rollout
+metadata:
+  name: ml-pipeline-rollout
+  namespace: kserve-system
+spec:
+  replicas: 2
+  strategy:
+    blueGreen:
+      activeService: ml-pipeline-active
+      previewService: ml-pipeline-preview
+      autoPromotionEnabled: false
+      scaleDownDelaySeconds: 30
+      prePromotionAnalysis:
+        templates:
+        - templateName: model-inference-latency-analysis
+        args:
+        - name: service-name
+          value: ml-pipeline-preview
+      postPromotionAnalysis:
+        templates:
+        - templateName: model-inference-throughput-analysis
+        args:
+        - name: service-name
+          value: ml-pipeline-active
+  selector:
+    matchLabels:
+      app: ml-pipeline
+  template:
+    metadata:
+      labels:
+        app: ml-pipeline
+        version: stable
+    spec:
+      containers:
+      - name: inference-server
+        image: kserve/pytorchserver:v0.11.0
+        ports:
+        - containerPort: 8080
+          name: http
+        env:
+        - name: MODEL_NAME
+          value: "clinical-pytorch-model"
+        - name: MODEL_BASE_PATH
+          value: "/mnt/models"
+        - name: STORAGE_URI
+          value: "s3://clinical-models/pytorch/"
+        resources:
+          requests:
+            cpu: 200m
+            memory: 512Mi
+          limits:
+            cpu: 1000m
+            memory: 1Gi
+        livenessProbe:
+          httpGet:
+            path: /v1/models/clinical-pytorch-model
+            port: http
+          initialDelaySeconds: 60
+          periodSeconds: 15
+        readinessProbe:
+          httpGet:
+            path: /v2/health/ready
+            port: http
+          initialDelaySeconds: 30
+          periodSeconds: 10
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ml-pipeline-active
+  namespace: kserve-system
+  labels:
+    app: ml-pipeline
+    version: active
+spec:
+  selector:
+    app: ml-pipeline
+    version: stable
+  ports:
+  - name: http
+    port: 80
+    targetPort: 8080
+    protocol: TCP
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ml-pipeline-preview
+  namespace: kserve-system
+  labels:
+    app: ml-pipeline
+    version: preview
+spec:
+  selector:
+    app: ml-pipeline
+    version: canary
+  ports:
+  - name: http
+    port: 80
+    targetPort: 8080
+    protocol: TCP

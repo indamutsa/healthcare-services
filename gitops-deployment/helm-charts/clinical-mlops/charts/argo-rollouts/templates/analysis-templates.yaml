@@ -1,0 +1,321 @@
+apiVersion: argoproj.io/v1alpha1
+kind: AnalysisTemplate
+metadata:
+  name: model-performance-analysis
+  namespace: {{ include "argo-rollouts.namespace" . }}
+  labels:
+    {{- include "argo-rollouts.labels" . | nindent 4 }}
+spec:
+  args:
+  - name: service-name
+    value: {{ .Values.rolloutStrategies.canary.modelServing.canaryService | default "model-serving-canary" }}
+  metrics:
+  {{- if .Values.analysisTemplates.modelPerformance.enabled }}
+  {{- if .Values.analysisTemplates.modelPerformance.metrics.latency.enabled }}
+  - name: model-latency
+    interval: {{ .Values.analysisTemplates.modelPerformance.metrics.latency.interval | default "30s" }}
+    count: {{ .Values.analysisTemplates.modelPerformance.metrics.latency.count | default 10 }}
+    successCondition: result[0] <= {{ .Values.analysisTemplates.modelPerformance.metrics.latency.threshold | default 500 }}
+    failureLimit: 3
+    provider:
+      prometheus:
+        address: {{ .Values.analysisTemplates.modelPerformance.prometheus.address }}
+        query: |
+          histogram_quantile(0.99,
+            sum(rate(
+              istio_request_duration_seconds_bucket{
+                destination_service=~"{{args.service-name}}.*",
+                request_protocol="http"
+              }[5m]
+            )) by (le, destination_service)
+          )
+  {{- end }}
+  {{- if .Values.analysisTemplates.modelPerformance.metrics.errorRate.enabled }}
+  - name: model-error-rate
+    interval: {{ .Values.analysisTemplates.modelPerformance.metrics.errorRate.interval | default "30s" }}
+    count: {{ .Values.analysisTemplates.modelPerformance.metrics.errorRate.count | default 10 }}
+    successCondition: result[0] <= {{ .Values.analysisTemplates.modelPerformance.metrics.errorRate.threshold | default 0.05 }}
+    failureLimit: 3
+    provider:
+      prometheus:
+        address: {{ .Values.analysisTemplates.modelPerformance.prometheus.address }}
+        query: |
+          sum(rate(
+            istio_requests_total{
+              destination_service=~"{{args.service-name}}.*",
+              response_code!~"2.."
+            }[5m])
+          ) / 
+          sum(rate(
+            istio_requests_total{
+              destination_service=~"{{args.service-name}}.*"
+            }[5m])
+          )
+  {{- end }}
+  {{- if .Values.analysisTemplates.modelPerformance.metrics.throughput.enabled }}
+  - name: model-throughput
+    interval: {{ .Values.analysisTemplates.modelPerformance.metrics.throughput.interval | default "30s" }}
+    count: {{ .Values.analysisTemplates.modelPerformance.metrics.throughput.count | default 10 }}
+    successCondition: result[0] >= {{ .Values.analysisTemplates.modelPerformance.metrics.throughput.threshold | default 10 }}
+    failureLimit: 3
+    provider:
+      prometheus:
+        address: {{ .Values.analysisTemplates.modelPerformance.prometheus.address }}
+        query: |
+          sum(rate(
+            istio_requests_total{
+              destination_service=~"{{args.service-name}}.*",
+              response_code!~"5.."
+            }[5m])
+          )
+  {{- end }}
+  {{- if .Values.analysisTemplates.modelPerformance.metrics.availability.enabled }}
+  - name: model-availability
+    interval: {{ .Values.analysisTemplates.modelPerformance.metrics.availability.interval | default "60s" }}
+    count: {{ .Values.analysisTemplates.modelPerformance.metrics.availability.count | default 5 }}
+    successCondition: result[0] >= {{ .Values.analysisTemplates.modelPerformance.metrics.availability.threshold | default 0.99 }}
+    failureLimit: 2
+    provider:
+      prometheus:
+        address: {{ .Values.analysisTemplates.modelPerformance.prometheus.address }}
+        query: |
+          sum(rate(
+            istio_requests_total{
+              destination_service=~"{{args.service-name}}.*",
+              response_code=~"2..|3.."
+            }[5m])
+          ) /
+          sum(rate(
+            istio_requests_total{
+              destination_service=~"{{args.service-name}}.*"
+            }[5m])
+          )
+  {{- end }}
+  {{- end }}
+---
+{{- if .Values.analysisTemplates.modelDrift.enabled }}
+apiVersion: argoproj.io/v1alpha1
+kind: AnalysisTemplate
+metadata:
+  name: model-drift-analysis
+  namespace: {{ include "argo-rollouts.namespace" . }}
+  labels:
+    {{- include "argo-rollouts.labels" . | nindent 4 }}
+spec:
+  args:
+  - name: service-name
+    value: {{ .Values.rolloutStrategies.canary.modelServing.canaryService | default "model-serving-canary" }}
+  - name: model-version
+    value: "v1"
+  metrics:
+  {{- if .Values.analysisTemplates.modelDrift.metrics.predictionDrift.enabled }}
+  - name: prediction-drift-score
+    interval: {{ .Values.analysisTemplates.modelDrift.metrics.predictionDrift.interval | default "300s" }}
+    count: {{ .Values.analysisTemplates.modelDrift.metrics.predictionDrift.count | default 3 }}
+    successCondition: result[0] <= {{ .Values.analysisTemplates.modelDrift.metrics.predictionDrift.threshold | default 0.15 }}
+    failureLimit: 1
+    provider:
+      prometheus:
+        address: {{ .Values.analysisTemplates.modelDrift.prometheus.address }}
+        query: |
+          abs(
+            avg(
+              model_prediction_drift_score{
+                service="{{args.service-name}}",
+                model_version="{{args.model-version}}"
+              }
+            )
+          )
+  {{- end }}
+  {{- if .Values.analysisTemplates.modelDrift.metrics.confidenceScore.enabled }}
+  - name: confidence-score
+    interval: {{ .Values.analysisTemplates.modelDrift.metrics.confidenceScore.interval | default "300s" }}
+    count: {{ .Values.analysisTemplates.modelDrift.metrics.confidenceScore.count | default 3 }}
+    successCondition: result[0] >= {{ .Values.analysisTemplates.modelDrift.metrics.confidenceScore.threshold | default 0.8 }}
+    failureLimit: 2
+    provider:
+      prometheus:
+        address: {{ .Values.analysisTemplates.modelDrift.prometheus.address }}
+        query: |
+          avg(
+            model_confidence_score{
+              service="{{args.service-name}}",
+              model_version="{{args.model-version}}"
+            }
+          )
+  {{- end }}
+  {{- if .Values.analysisTemplates.modelDrift.metrics.outlierRatio.enabled }}
+  - name: outlier-ratio
+    interval: {{ .Values.analysisTemplates.modelDrift.metrics.outlierRatio.interval | default "300s" }}
+    count: {{ .Values.analysisTemplates.modelDrift.metrics.outlierRatio.count | default 3 }}
+    successCondition: result[0] <= {{ .Values.analysisTemplates.modelDrift.metrics.outlierRatio.threshold | default 0.05 }}
+    failureLimit: 2
+    provider:
+      prometheus:
+        address: {{ .Values.analysisTemplates.modelDrift.prometheus.address }}
+        query: |
+          sum(
+            model_outlier_predictions{
+              service="{{args.service-name}}",
+              model_version="{{args.model-version}}"
+            }
+          ) /
+          sum(
+            model_total_predictions{
+              service="{{args.service-name}}",
+              model_version="{{args.model-version}}"
+            }
+          )
+  {{- end }}
+{{- end }}
+---
+{{- if .Values.analysisTemplates.modelLatency.enabled }}
+apiVersion: argoproj.io/v1alpha1
+kind: AnalysisTemplate
+metadata:
+  name: model-inference-latency-analysis
+  namespace: {{ include "argo-rollouts.namespace" . }}
+  labels:
+    {{- include "argo-rollouts.labels" . | nindent 4 }}
+spec:
+  args:
+  - name: service-name
+    value: {{ .Values.rolloutStrategies.blueGreen.mlPipeline.activeService | default "ml-pipeline-active" }}
+  metrics:
+  {{- if .Values.analysisTemplates.modelLatency.metrics.p95Latency.enabled }}
+  - name: p95-latency
+    interval: {{ .Values.analysisTemplates.modelLatency.metrics.p95Latency.interval | default "30s" }}
+    count: {{ .Values.analysisTemplates.modelLatency.metrics.p95Latency.count | default 5 }}
+    successCondition: result[0] <= {{ .Values.analysisTemplates.modelLatency.metrics.p95Latency.threshold | default 1000 }}
+    failureLimit: 2
+    provider:
+      prometheus:
+        address: {{ .Values.analysisTemplates.modelLatency.prometheus.address }}
+        query: |
+          histogram_quantile(0.95,
+            sum(rate(
+              istio_request_duration_seconds_bucket{
+                destination_service=~"{{args.service-name}}.*",
+                request_protocol="http"
+              }[5m]
+            )) by (le, destination_service)
+          ) * 1000
+  {{- end }}
+  {{- if .Values.analysisTemplates.modelLatency.metrics.p99Latency.enabled }}
+  - name: p99-latency
+    interval: {{ .Values.analysisTemplates.modelLatency.metrics.p99Latency.interval | default "30s" }}
+    count: {{ .Values.analysisTemplates.modelLatency.metrics.p99Latency.count | default 5 }}
+    successCondition: result[0] <= {{ .Values.analysisTemplates.modelLatency.metrics.p99Latency.threshold | default 2000 }}
+    failureLimit: 2
+    provider:
+      prometheus:
+        address: {{ .Values.analysisTemplates.modelLatency.prometheus.address }}
+        query: |
+          histogram_quantile(0.99,
+            sum(rate(
+              istio_request_duration_seconds_bucket{
+                destination_service=~"{{args.service-name}}.*",
+                request_protocol="http"
+              }[5m]
+            )) by (le, destination_service)
+          ) * 1000
+  {{- end }}
+  {{- if .Values.analysisTemplates.modelLatency.metrics.avgLatency.enabled }}
+  - name: average-latency
+    interval: {{ .Values.analysisTemplates.modelLatency.metrics.avgLatency.interval | default "30s" }}
+    count: {{ .Values.analysisTemplates.modelLatency.metrics.avgLatency.count | default 5 }}
+    successCondition: result[0] <= {{ .Values.analysisTemplates.modelLatency.metrics.avgLatency.threshold | default 500 }}
+    failureLimit: 2
+    provider:
+      prometheus:
+        address: {{ .Values.analysisTemplates.modelLatency.prometheus.address }}
+        query: |
+          sum(rate(
+            istio_request_duration_seconds_sum{
+              destination_service=~"{{args.service-name}}.*",
+              request_protocol="http"
+            }[5m])
+          ) /
+          sum(rate(
+            istio_request_duration_seconds_count{
+              destination_service=~"{{args.service-name}}.*",
+              request_protocol="http"
+            }[5m])
+          ) * 1000
+  {{- end }}
+{{- end }}
+---
+{{- if .Values.analysisTemplates.modelThroughput.enabled }}
+apiVersion: argoproj.io/v1alpha1
+kind: AnalysisTemplate
+metadata:
+  name: model-inference-throughput-analysis
+  namespace: {{ include "argo-rollouts.namespace" . }}
+  labels:
+    {{- include "argo-rollouts.labels" . | nindent 4 }}
+spec:
+  args:
+  - name: service-name
+    value: {{ .Values.rolloutStrategies.blueGreen.mlPipeline.activeService | default "ml-pipeline-active" }}
+  metrics:
+  {{- if .Values.analysisTemplates.modelThroughput.metrics.requestsPerSecond.enabled }}
+  - name: requests-per-second
+    interval: {{ .Values.analysisTemplates.modelThroughput.metrics.requestsPerSecond.interval | default "30s" }}
+    count: {{ .Values.analysisTemplates.modelThroughput.metrics.requestsPerSecond.count | default 5 }}
+    successCondition: result[0] >= {{ .Values.analysisTemplates.modelThroughput.metrics.requestsPerSecond.threshold | default 5 }}
+    failureLimit: 2
+    provider:
+      prometheus:
+        address: {{ .Values.analysisTemplates.modelThroughput.prometheus.address }}
+        query: |
+          sum(rate(
+            istio_requests_total{
+              destination_service=~"{{args.service-name}}.*",
+              response_code!~"5.."
+            }[5m])
+          )
+  {{- end }}
+  {{- if .Values.analysisTemplates.modelThroughput.metrics.successfulRequestsRatio.enabled }}
+  - name: successful-requests-ratio
+    interval: {{ .Values.analysisTemplates.modelThroughput.metrics.successfulRequestsRatio.interval | default "30s" }}
+    count: {{ .Values.analysisTemplates.modelThroughput.metrics.successfulRequestsRatio.count | default 5 }}
+    successCondition: result[0] >= {{ .Values.analysisTemplates.modelThroughput.metrics.successfulRequestsRatio.threshold | default 0.95 }}
+    failureLimit: 2
+    provider:
+      prometheus:
+        address: {{ .Values.analysisTemplates.modelThroughput.prometheus.address }}
+        query: |
+          sum(rate(
+            istio_requests_total{
+              destination_service=~"{{args.service-name}}.*",
+              response_code=~"2.."
+            }[5m])
+          ) /
+          sum(rate(
+            istio_requests_total{
+              destination_service=~"{{args.service-name}}.*"
+            }[5m])
+          )
+  {{- end }}
+  {{- if .Values.analysisTemplates.modelThroughput.metrics.scalingEfficiency.enabled }}
+  - name: model-scaling-efficiency
+    interval: {{ .Values.analysisTemplates.modelThroughput.metrics.scalingEfficiency.interval | default "60s" }}
+    count: {{ .Values.analysisTemplates.modelThroughput.metrics.scalingEfficiency.count | default 3 }}
+    successCondition: result[0] >= {{ .Values.analysisTemplates.modelThroughput.metrics.scalingEfficiency.threshold | default 0.8 }}
+    failureLimit: 2
+    provider:
+      prometheus:
+        address: {{ .Values.analysisTemplates.modelThroughput.prometheus.address }}
+        query: |
+          sum(rate(
+            knative_serving_container_concurrency_total{
+              destination_service=~"{{args.service-name}}.*"
+            }[5m])
+          ) /
+          sum(rate(
+            knative_serving_requested_pod_count{
+              destination_service=~"{{args.service-name}}.*"
+            }[5m])
+          )
+  {{- end }}
+{{- end }}

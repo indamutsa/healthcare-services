@@ -42,11 +42,13 @@ spec:
                   key: secretKey
             resources:
               requests:
-                memory: "2Gi"
-                cpu: "1"
+                memory: "512Mi"
+                cpu: "300m"
+                ephemeral-storage: "512Mi"
               limits:
-                memory: "4Gi"
-                cpu: "2"
+                memory: "1Gi"
+                cpu: "1000m"
+                ephemeral-storage: "512Mi"
           restartPolicy: OnFailure
 ---
 apiVersion: apps/v1
@@ -89,11 +91,13 @@ spec:
         - containerPort: 8080
         resources:
           requests:
-            memory: "1Gi"
-            cpu: "500m"
+            memory: "512Mi"
+            cpu: "300m"
+            ephemeral-storage: "512Mi"
           limits:
-            memory: "2Gi"
-            cpu: "1"
+            memory: "1Gi"
+            cpu: "1000m"
+            ephemeral-storage: "512Mi"
         livenessProbe:
           httpGet:
             path: /

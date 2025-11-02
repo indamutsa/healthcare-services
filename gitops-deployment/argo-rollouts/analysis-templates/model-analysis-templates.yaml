@@ -1,0 +1,274 @@
+apiVersion: argoproj.io/v1alpha1
+kind: AnalysisTemplate
+metadata:
+  name: model-performance-analysis
+  namespace: kserve-system
+spec:
+  args:
+  - name: service-name
+  metrics:
+  - name: model-latency
+    interval: 30s
+    count: 10
+    successCondition: result[0] <= 500
+    failureLimit: 3
+    provider:
+      prometheus:
+        address: http://prometheus-service.monitoring.svc.cluster.local:9090
+        query: |
+          histogram_quantile(0.99,
+            sum(rate(
+              istio_request_duration_seconds_bucket{
+                destination_service=~"{{args.service-name}}.*",
+                request_protocol="http"
+              }[5m]
+            )) by (le, destination_service)
+          )
+  - name: model-error-rate
+    interval: 30s
+    count: 10
+    successCondition: result[0] <= 0.05
+    failureLimit: 3
+    provider:
+      prometheus:
+        address: http://prometheus-service.monitoring.svc.cluster.local:9090
+        query: |
+          sum(rate(
+            istio_requests_total{
+              destination_service=~"{{args.service-name}}.*",
+              response_code!~"2.."
+            }[5m])
+          ) / 
+          sum(rate(
+            istio_requests_total{
+              destination_service=~"{{args.service-name}}.*"
+            }[5m])
+          )
+  - name: model-throughput
+    interval: 30s
+    count: 10
+    successCondition: result[0] >= 10
+    failureLimit: 3
+    provider:
+      prometheus:
+        address: http://prometheus-service.monitoring.svc.cluster.local:9090
+        query: |
+          sum(rate(
+            istio_requests_total{
+              destination_service=~"{{args.service-name}}.*",
+              response_code!~"5.."
+            }[5m])
+          )
+  - name: model-availability
+    interval: 60s
+    count: 5
+    successCondition: result[0] >= 0.99
+    failureLimit: 2
+    provider:
+      prometheus:
+        address: http://prometheus-service.monitoring.svc.cluster.local:9090
+        query: |
+          sum(rate(
+            istio_requests_total{
+              destination_service=~"{{args.service-name}}.*",
+              response_code=~"2..|3.."
+            }[5m])
+          ) /
+          sum(rate(
+            istio_requests_total{
+              destination_service=~"{{args.service-name}}.*"
+            }[5m])
+          )
+---
+apiVersion: argoproj.io/v1alpha1
+kind: AnalysisTemplate
+metadata:
+  name: model-inference-latency-analysis
+  namespace: kserve-system
+spec:
+  args:
+  - name: service-name
+  metrics:
+  - name: p95-latency
+    interval: 30s
+    count: 5
+    successCondition: result[0] <= 1000
+    failureLimit: 2
+    provider:
+      prometheus:
+        address: http://prometheus-service.monitoring.svc.cluster.local:9090
+        query: |
+          histogram_quantile(0.95,
+            sum(rate(
+              istio_request_duration_seconds_bucket{
+                destination_service=~"{{args.service-name}}.*",
+                request_protocol="http"
+              }[5m]
+            )) by (le, destination_service)
+          ) * 1000
+  - name: p99-latency
+    interval: 30s
+    count: 5
+    successCondition: result[0] <= 2000
+    failureLimit: 2
+    provider:
+      prometheus:
+        address: http://prometheus-service.monitoring.svc.cluster.local:9090
+        query: |
+          histogram_quantile(0.99,
+            sum(rate(
+              istio_request_duration_seconds_bucket{
+                destination_service=~"{{args.service-name}}.*",
+                request_protocol="http"
+              }[5m]
+            )) by (le, destination_service)
+          ) * 1000
+  - name: average-latency
+    interval: 30s
+    count: 5
+    successCondition: result[0] <= 500
+    failureLimit: 2
+    provider:
+      prometheus:
+        address: http://prometheus-service.monitoring.svc.cluster.local:9090
+        query: |
+          sum(rate(
+            istio_request_duration_seconds_sum{
+              destination_service=~"{{args.service-name}}.*",
+              request_protocol="http"
+            }[5m])
+          ) /
+          sum(rate(
+            istio_request_duration_seconds_count{
+              destination_service=~"{{args.service-name}}.*",
+              request_protocol="http"
+            }[5m])
+          ) * 1000
+---
+apiVersion: argoproj.io/v1alpha1
+kind: AnalysisTemplate
+metadata:
+  name: model-inference-throughput-analysis
+  namespace: kserve-system
+spec:
+  args:
+  - name: service-name
+  metrics:
+  - name: requests-per-second
+    interval: 30s
+    count: 5
+    successCondition: result[0] >= 5
+    failureLimit: 2
+    provider:
+      prometheus:
+        address: http://prometheus-service.monitoring.svc.cluster.local:9090
+        query: |
+          sum(rate(
+            istio_requests_total{
+              destination_service=~"{{args.service-name}}.*",
+              response_code!~"5.."
+            }[5m])
+          )
+  - name: successful-requests-ratio
+    interval: 30s
+    count: 5
+    successCondition: result[0] >= 0.95
+    failureLimit: 2
+    provider:
+      prometheus:
+        address: http://prometheus-service.monitoring.svc.cluster.local:9090
+        query: |
+          sum(rate(
+            istio_requests_total{
+              destination_service=~"{{args.service-name}}.*",
+              response_code=~"2.."
+            }[5m])
+          ) /
+          sum(rate(
+            istio_requests_total{
+              destination_service=~"{{args.service-name}}.*"
+            }[5m])
+          )
+  - name: model-scaling-efficiency
+    interval: 60s
+    count: 3
+    successCondition: result[0] >= 0.8
+    failureLimit: 2
+    provider:
+      prometheus:
+        address: http://prometheus-service.monitoring.svc.cluster.local:9090
+        query: |
+          sum(rate(
+            knative_serving_container_concurrency_total{
+              destination_service=~"{{args.service-name}}.*"
+            }[5m])
+          ) /
+          sum(rate(
+            knative_serving_requested_pod_count{
+              destination_service=~"{{args.service-name}}.*"
+            }[5m])
+          )
+---
+apiVersion: argoproj.io/v1alpha1
+kind: AnalysisTemplate
+metadata:
+  name: model-drift-analysis
+  namespace: kserve-system
+spec:
+  args:
+  - name: service-name
+  - name: model-version
+  metrics:
+  - name: prediction-drift-score
+    interval: 300s
+    count: 3
+    successCondition: result[0] <= 0.15
+    failureLimit: 1
+    provider:
+      prometheus:
+        address: http://prometheus-service.monitoring.svc.cluster.local:9090
+        query: |
+          abs(
+            avg(
+              model_prediction_drift_score{
+                service="{{args.service-name}}",
+                model_version="{{args.model-version}}"
+              }
+            )
+          )
+  - name: confidence-score
+    interval: 300s
+    count: 3
+    successCondition: result[0] >= 0.8
+    failureLimit: 2
+    provider:
+      prometheus:
+        address: http://prometheus-service.monitoring.svc.cluster.local:9090
+        query: |
+          avg(
+            model_confidence_score{
+              service="{{args.service-name}}",
+              model_version="{{args.model-version}}"
+            }
+          )
+  - name: outlier-ratio
+    interval: 300s
+    count: 3
+    successCondition: result[0] <= 0.05
+    failureLimit: 2
+    provider:
+      prometheus:
+        address: http://prometheus-service.monitoring.svc.cluster.local:9090
+        query: |
+          sum(
+            model_outlier_predictions{
+              service="{{args.service-name}}",
+              model_version="{{args.model-version}}"
+            }
+          ) /
+          sum(
+            model_total_predictions{
+              service="{{args.service-name}}",
+              model_version="{{args.model-version}}"
+            }
+          )

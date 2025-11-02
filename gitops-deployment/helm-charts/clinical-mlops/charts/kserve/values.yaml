@@ -1,0 +1,330 @@
+# KServe Configuration
+kserve:
+  # Controller settings
+  controller:
+    replicaCount: 1
+    image:
+      repository: kserve/kserve-controller
+      tag: "v0.11.0"
+      pullPolicy: IfNotPresent
+    resources:
+      requests:
+        cpu: 100m
+        memory: 256Mi
+      limits:
+        cpu: 500m
+        memory: 512Mi
+    nodeSelector: {}
+    tolerations: []
+    affinity: {}
+    # Controller specific settings
+    leaderElection: true
+    reconcilerInterval: "15s"
+    defaultDeploymentMode: "Serverless"
+    enableAggregator: true
+    enableRouter: true
+    
+  # Webhook settings
+  webhook:
+    replicaCount: 1
+    image:
+      repository: kserve/kserve-webhook-server
+      tag: "v0.11.0"
+      pullPolicy: IfNotPresent
+    port: 9443
+    resources:
+      requests:
+        cpu: 100m
+        memory: 256Mi
+      limits:
+        cpu: 500m
+        memory: 512Mi
+    nodeSelector: {}
+    tolerations: []
+    affinity: {}
+    
+  # Router settings
+  router:
+    replicaCount: 1
+    image:
+      repository: kserve/kserve-router
+      tag: "v0.11.0"
+      pullPolicy: IfNotPresent
+    port: 8080
+    resources:
+      requests:
+        cpu: 100m
+        memory: 256Mi
+      limits:
+        cpu: 500m
+        memory: 512Mi
+    nodeSelector: {}
+    tolerations: []
+    affinity: {}
+
+# Knative Serving Integration
+knative:
+  serving:
+    enabled: true
+    version: "1.10.0"
+    
+    # Domain settings
+    domainTemplate: "{{.Name}}.{{.Namespace}}.{{.Domain}}"
+    defaultDomain: "clinical-trials.local"
+    
+    # Controller settings
+    controller:
+      replicas: 1
+      resources:
+        requests:
+          cpu: 100m
+          memory: 128Mi
+        limits:
+          cpu: 1000m
+          memory: 1Gi
+      
+    # Activator settings
+    activator:
+      replicas: 2
+      resources:
+        requests:
+          cpu: 100m
+          memory: 128Mi
+        limits:
+          cpu: 1000m
+          memory: 1Gi
+      
+    # Autoscaler settings
+    autoscaler:
+      replicas: 2
+      resources:
+        requests:
+          cpu: 100m
+          memory: 128Mi
+        limits:
+          cpu: 1000m
+          memory: 1Gi
+      enable-scale-to-zero: true
+      scale-to-zero-grace-period: 30s
+      
+    # Webhook settings
+    webhook:
+      replicas: 1
+      resources:
+        requests:
+          cpu: 100m
+          memory: 128Mi
+        limits:
+          cpu: 1000m
+          memory: 1Gi
+
+# Model Serving Runtimes
+runtimes:
+  enabled: true
+  
+  # Scikit-learn runtime
+  sklearn:
+    enabled: true
+    image: kserve/sklearnserver
+    version: "v0.11.0"
+    resources:
+      requests:
+        cpu: 100m
+        memory: 256Mi
+      limits:
+        cpu: 1000m
+        memory: 2Gi
+  
+  # XGBoost runtime
+  xgboost:
+    enabled: true
+    image: kserve/xgbserver
+    version: "v0.11.0"
+    resources:
+      requests:
+        cpu: 100m
+        memory: 256Mi
+      limits:
+        cpu: 1000m
+        memory: 2Gi
+  
+  # TensorFlow runtime
+  tensorflow:
+    enabled: true
+    image: kserve/tfserving
+    version: "v0.11.0"
+    resources:
+      requests:
+        cpu: 100m
+        memory: 512Mi
+      limits:
+        cpu: 2000m
+        memory: 4Gi
+  
+  # PyTorch runtime
+  pytorch:
+    enabled: true
+    image: kserve/pytorchserver
+    version: "v0.11.0"
+    resources:
+      requests:
+        cpu: 100m
+        memory: 512Mi
+      limits:
+        cpu: 2000m
+        memory: 4Gi
+  
+  # Triton Inference Server
+  triton:
+    enabled: false
+    image: nvcr.io/nvidia/tritonserver
+    version: "23.10-py3"
+    resources:
+      requests:
+        cpu: 200m
+        memory: 1Gi
+      limits:
+        cpu: 4000m
+        memory: 8Gi
+
+# Model Storage
+storage:
+  # S3 storage configuration
+  s3:
+    enabled: true
+    endpoint: "minio-service.storage.svc.cluster.local:9000"
+    bucket: "clinical-models"
+    region: "us-east-1"
+    accessKeyId: "minioadmin"
+    secretAccessKey: "minioadmin"
+    useSSL: false
+    verifySSL: false
+    
+  # GCS storage configuration
+  gcs:
+    enabled: false
+    gcsCredentialSecretName: "gcs-credentials"
+    
+  # Azure Blob storage configuration
+  azure:
+    enabled: false
+    azureBlobCredentialSecretName: "azure-blob-credentials"
+
+# Monitoring and Observability
+monitoring:
+  # Prometheus metrics
+  prometheus:
+    enabled: true
+    port: 8080
+    path: "/metrics"
+    
+  # OpenTelemetry
+  openTelemetry:
+    enabled: false
+    endpoint: "http://jaeger-collector.observability.svc:14268"
+    
+  # Model explainability
+  explainability:
+    enabled: false
+    explainers:
+      - "aix"
+      - "lime"
+
+# Security
+security:
+  # RBAC settings
+  rbac:
+    enabled: true
+    create: true
+    
+  # Pod security context
+  podSecurityContext:
+    runAsNonRoot: true
+    runAsUser: 1000
+    fsGroup: 2000
+    
+  # Container security context
+  containerSecurityContext:
+    allowPrivilegeEscalation: false
+    readOnlyRootFilesystem: false
+    capabilities:
+      drop:
+      - ALL
+    
+  # Network policies
+  networkPolicy:
+    enabled: true
+    ingress:
+    - from: []
+    egress:
+    - to: []
+
+# Cert-Manager integration
+cert-manager:
+  enabled: true
+  installCRDs: true
+  webhook:
+    replicaCount: 1
+  cainjector:
+    replicaCount: 1
+
+# Service Mesh
+istio:
+  enabled: true
+  namespace: "istio-system"
+  gateway:
+    name: "knative-ingressgateway"
+    namespace: "istio-system"
+  localGateway:
+    name: "knative-localgateway"
+    namespace: "istio-system"
+
+# Argo Rollouts Integration
+argoRollouts:
+  enabled: true
+  namespace: "kserve-system"
+  serviceAccount: "argo-rollouts"
+  analysisTemplates:
+    enabled: true
+
+# Logging
+logging:
+  # Log level (debug, info, warn, error)
+  level: "info"
+  
+  # Log format (json, console)
+  format: "json"
+  
+  # Zap logger configuration
+  zap:
+    development: false
+    disableStacktrace: false
+    sampling:
+      initial: 100
+      thereafter: 100
+
+# Global settings
+global:
+  # Namespace configuration
+  namespace: "kserve-system"
+  
+  # Image registry and pull policy
+  imageRegistry: ""
+  imagePullPolicy: "IfNotPresent"
+  imagePullSecrets: []
+  
+  # Resource defaults
+  defaultResources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      cpu: 1000m
+      memory: 1Gi
+  
+  # Storage class for PVCs
+  storageClass: "standard"
+  
+  # Common labels and annotations
+  labels: {}
+  annotations: {}

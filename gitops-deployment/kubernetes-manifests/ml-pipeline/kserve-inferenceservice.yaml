@@ -1,0 +1,64 @@
+apiVersion: serving.kserve.io/v1beta1
+kind: InferenceService
+metadata:
+  name: clinical-risk-model
+  namespace: clinical-mlops
+  labels:
+    app: clinical-risk-model
+    tier: ml-pipeline
+    layer: level4
+    component: kserve
+spec:
+  predictor:
+    model:
+      modelFormat:
+        name: sklearn
+      storageUri: s3://model-artifacts/production/latest
+      runtime: kserve-mlflow
+      env:
+        - name: MLFLOW_TRACKING_URI
+          value: "http://mlflow:5000"
+        - name: S3_ENDPOINT_URL
+          value: "http://minio:9000"
+        - name: AWS_ACCESS_KEY_ID
+          valueFrom:
+            secretKeyRef:
+              name: minio-credentials
+              key: accessKey
+        - name: AWS_SECRET_ACCESS_KEY
+          valueFrom:
+            secretKeyRef:
+              name: minio-credentials
+              key: secretKey
+        - name: AWS_DEFAULT_REGION
+          value: "us-east-1"
+      resources:
+        requests:
+          memory: "1Gi"
+          cpu: "500m"
+          ephemeral-storage: "500Mi"
+        limits:
+          memory: "2Gi"
+          cpu: "1"
+          ephemeral-storage: "1Gi"
+---
+# Service for KServe inference service
+apiVersion: v1
+kind: Service
+metadata:
+  name: kserve-clinical-risk-model
+  namespace: clinical-mlops
+  labels:
+    app: clinical-risk-model
+    tier: ml-pipeline
+    layer: level4
+    component: kserve
+spec:
+  selector:
+    serving.kserve.io/inferenceservice: clinical-risk-model
+  ports:
+  - port: 80
+    targetPort: 8080
+    protocol: TCP
+    name: http
+  type: ClusterIP

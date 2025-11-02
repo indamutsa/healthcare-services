@@ -3,6 +3,11 @@ networks:
     driver: bridge
 
 volumes:
+  # Storage size limits (enforced at Docker daemon level or via Kubernetes):
+  # minio-data: 10GB, postgres-*-data: 5GB each, kafka-data: 10GB
+  # zookeeper-data: 2GB, prometheus-data: 10GB, grafana-data: 2GB
+  # redis-data: 2GB, spark-logs: 5GB, opensearch-data: 10GB
+  # data-prepper-data: 2GB, redis-insight-data: 1GB, feature-data: 5GB
   minio-data:
   postgres-mlflow-data:
   postgres-airflow-data:
@@ -43,6 +48,12 @@ configs:
         - job_name: 'infrastructure'
           static_configs:
             - targets: ['redis-exporter:9121', 'postgres-exporter-mlflow:9187', 'postgres-exporter-airflow:9187', 'minio-exporter:9290', 'kafka-exporter:9308']
+
+        - job_name: 'python-services'
+          static_configs:
+            - targets: ['model-serving:8000', 'monitoring-service:8000', 'kafka-producer:8000', 'kafka-consumer:8000']
+          metrics_path: '/metrics'
+          scrape_interval: 30s
 
 services:
   # ============================================================================
@@ -93,6 +104,8 @@ services:
         reservations:
           cpus: '0.1'
           memory: 128M
+    profiles:
+      - infrastructure
 
   minio-setup:
     image: minio/mc:RELEASE.2025-08-13T08-35-41Z-cpuv1
@@ -124,6 +137,16 @@ services:
         echo '✅ Buckets successfully configured:'
         mc ls myminio/
     restart: "no"
+    deploy:
+      resources:
+        limits:
+          cpus: '0.2'
+          memory: 128M
+        reservations:
+          cpus: '0.05'
+          memory: 32M
+    profiles:
+      - infrastructure
 
 
   zookeeper:
@@ -149,6 +172,8 @@ services:
         reservations:
           cpus: '0.05'
           memory: 64M
+    profiles:
+      - infrastructure
 
   kafka:
     image: confluentinc/cp-kafka:7.5.0
@@ -183,6 +208,8 @@ services:
         reservations:
           cpus: '0.2'
           memory: 256M
+    profiles:
+      - infrastructure
 
   kafka-ui:
     image: provectuslabs/kafka-ui:v0.7.2
@@ -203,6 +230,8 @@ services:
         reservations:
           cpus: '0.05'
           memory: 64M
+    profiles:
+      - infrastructure
 
   postgres-mlflow:
     image: postgres:15-alpine
@@ -230,6 +259,8 @@ services:
         reservations:
           cpus: '0.1'
           memory: 128M
+    profiles:
+      - infrastructure
 
   postgres-airflow:
     image: postgres:15-alpine
@@ -257,6 +288,8 @@ services:
         reservations:
           cpus: '0.1'
           memory: 128M
+    profiles:
+      - infrastructure
 
   redis:
     image: redis:7-alpine
@@ -280,6 +313,8 @@ services:
         reservations:
           cpus: '0.05'
           memory: 64M
+    profiles:
+      - infrastructure
 
   redis-insight:
     image: redis/redisinsight:latest
@@ -305,6 +340,8 @@ services:
         reservations:
           cpus: '0.05'
           memory: 32M
+    profiles:
+      - infrastructure
 
   redis-exporter:
     image: oliver006/redis_exporter:v1.55.0
@@ -325,6 +362,8 @@ services:
         reservations:
           cpus: '0.02'
           memory: 16M
+    profiles:
+      - infrastructure
 
   postgres-exporter-mlflow:
     image: prometheuscommunity/postgres-exporter:v0.15.0
@@ -345,6 +384,8 @@ services:
         reservations:
           cpus: '0.02'
           memory: 16M
+    profiles:
+      - infrastructure
 
   postgres-exporter-airflow:
     image: prometheuscommunity/postgres-exporter:v0.15.0
@@ -365,6 +406,8 @@ services:
         reservations:
           cpus: '0.02'
           memory: 16M
+    profiles:
+      - infrastructure
 
   kafka-exporter:
     image: danielqsj/kafka-exporter:v1.7.0
@@ -385,6 +428,8 @@ services:
         reservations:
           cpus: '0.02'
           memory: 16M
+    profiles:
+      - infrastructure
 
 
 
@@ -606,12 +651,15 @@ services:
       - SPARK_USER=spark
       - SPARK_METRICS_ENABLED=true
       - SPARK_METRICS_CONF=/opt/spark/conf/metrics.properties
+      - SPARK_LOCAL_DIRS=/tmp/spark-local
     ports:
       - "8080:8080"
       - "7077:7077"
       - "6066:6066"
     networks:
       - mlops-network
+    tmpfs:
+      - /tmp/spark-local:size=512M
     command: /opt/spark/bin/spark-class org.apache.spark.deploy.master.Master
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:8080"]
@@ -648,10 +696,15 @@ services:
       - SPARK_USER=spark
       - SPARK_METRICS_ENABLED=true
       - SPARK_METRICS_CONF=/opt/spark/conf/metrics.properties
+      - SPARK_WORKER_DIR=/tmp/spark-worker
+      - SPARK_LOCAL_DIRS=/tmp/spark-local
     ports:
       - "8081:8081"
     networks:
       - mlops-network
+    tmpfs:
+      - /tmp/spark-worker:size=2G
+      - /tmp/spark-local:size=1G
     command: /opt/spark/bin/spark-class org.apache.spark.deploy.worker.Worker spark://spark-master:7077
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:8081"]
@@ -687,8 +740,11 @@ services:
       - S3_ACCESS_KEY=minioadmin
       - S3_SECRET_KEY=minioadmin
       - S3_BUCKET=clinical-mlops
+      - SPARK_LOCAL_DIRS=/tmp/spark-local
     networks:
       - mlops-network
+    tmpfs:
+      - /tmp/spark-local:size=512M
     restart: unless-stopped
     deploy:
       resources:
@@ -717,8 +773,11 @@ services:
       - S3_SECRET_KEY=minioadmin
       - S3_BUCKET=clinical-mlops
       - PROCESS_HOURS=1
+      - SPARK_LOCAL_DIRS=/tmp/spark-local
     networks:
       - mlops-network
+    tmpfs:
+      - /tmp/spark-local:size=512M
     deploy:
       resources:
         limits:
@@ -920,6 +979,14 @@ services:
       - |
         airflow db init
         airflow users create --username admin --password admin --firstname Admin --lastname User --role Admin --email admin@example.com || true
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 512M
+        reservations:
+          cpus: '0.1'
+          memory: 128M
     profiles:
       - orchestration
 
@@ -1099,11 +1166,12 @@ services:
       - observability    # Add new level-based profile
 
   opensearch:
-    image: opensearch-dev:latest
+    image: opensearchproject/opensearch:2.11.0
     container_name: opensearch
     environment:
       - discovery.type=single-node
       - "OPENSEARCH_JAVA_OPTS=-Xms256m -Xmx512m"
+      - "DISABLE_SECURITY_PLUGIN=true"
     ports:
       - "9200:9200"
       - "9600:9600"
@@ -1128,7 +1196,7 @@ services:
       - observability
 
   opensearch-dashboards:
-    image: dashboards-dev:latest
+    image: opensearchproject/opensearch-dashboards:2.11.0
     container_name: opensearch-dashboards
     depends_on:
       opensearch:

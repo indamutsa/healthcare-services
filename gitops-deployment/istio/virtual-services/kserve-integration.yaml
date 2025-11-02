@@ -1,0 +1,207 @@
+apiVersion: networking.istio.io/v1beta1
+kind: VirtualService
+metadata:
+  name: model-serving-vs
+  namespace: kserve-system
+spec:
+  hosts:
+  - "model-serving.clinical-trials.local"
+  - "model-serving"
+  gateways:
+  - knative-ingressgateway
+  http:
+  - name: primary
+    match:
+    - uri:
+        prefix: /
+    rewrite:
+      authority: model-serving-stable.kserve-system.svc.cluster.local
+    route:
+    - destination:
+        host: model-serving-stable
+        port:
+          number: 80
+      weight: 100
+    - destination:
+        host: model-serving-canary
+        port:
+          number: 80
+      weight: 0
+    fault:
+      delay:
+        percentage:
+          value: 0.1
+        fixedDelay: 5s
+    retries:
+      attempts: 3
+      perTryTimeout: 2s
+      retryOn: 5xx,gateway-error,connect-failure,refused-stream
+    timeout: 30s
+---
+apiVersion: networking.istio.io/v1beta1
+kind: VirtualService
+metadata:
+  name: ml-pipeline-vs
+  namespace: kserve-system
+spec:
+  hosts:
+  - "ml-pipeline.clinical-trials.local"
+  - "ml-pipeline"
+  gateways:
+  - knative-ingressgateway
+  http:
+  - match:
+    - uri:
+        prefix: /v1/models
+    rewrite:
+      authority: ml-pipeline-active.kserve-system.svc.cluster.local
+    route:
+    - destination:
+        host: ml-pipeline-active
+        port:
+          number: 80
+      weight: 100
+    - destination:
+        host: ml-pipeline-preview
+        port:
+          number: 80
+      weight: 0
+    retries:
+      attempts: 2
+      perTryTimeout: 3s
+      retryOn: 5xx,gateway-error,connect-failure
+    timeout: 60s
+  - match:
+    - uri:
+        prefix: /v2/health
+    rewrite:
+      authority: ml-pipeline-active.kserve-system.svc.cluster.local
+    route:
+    - destination:
+        host: ml-pipeline-active
+        port:
+          number: 80
+      weight: 100
+    timeout: 10s
+---
+apiVersion: networking.istio.io/v1beta1
+kind: VirtualService
+metadata:
+  name: knative-serving-vs
+  namespace: knative-serving
+spec:
+  hosts:
+  - "*.local"
+  gateways:
+  - knative-localgateway
+  http:
+  - match:
+    - authority:
+        prefix: "knative-serving."
+    route:
+    - destination:
+        host: knative-controller
+        port:
+          number: 9090
+    timeout: 30s
+  - match:
+    - authority:
+        prefix: "knative-activator."
+    route:
+    - destination:
+        host: knative-activator
+        port:
+          number: 8012
+    timeout: 30s
+  - match:
+    - authority:
+        prefix: "knative-autoscaler."
+    route:
+    - destination:
+        host: knative-autoscaler
+        port:
+          number: 8080
+    timeout: 30s
+---
+apiVersion: networking.istio.io/v1beta1
+kind: VirtualService
+metadata:
+  name: kserve-webhook-vs
+  namespace: kserve-system
+spec:
+  hosts:
+  - "kserve-webhook-server-service.kserve-system.svc"
+  - "kserve-webhook-server-service.kserve-system.svc.cluster.local"
+  tcp:
+  - match:
+    - port: 9443
+    route:
+    - destination:
+        host: kserve-webhook-server-service
+        port:
+          number: 9443
+---
+apiVersion: networking.istio.io/v1beta1
+kind: VirtualService
+metadata:
+  name: kserve-model-vs
+  namespace: kserve-system
+spec:
+  hosts:
+  - "models.clinical-trials.local"
+  - "*.models.clinical-trials.local"
+  gateways:
+  - knative-ingressgateway
+  http:
+  - match:
+    - uri:
+        regex: "^/v[12]/models/([^/]+)/(.*)"
+    rewrite:
+      uri: "/%2/%3"
+      authority: "%1.kserve-system.svc.cluster.local"
+    route:
+    - destination:
+        host: model-serving-stable
+        port:
+          number: 80
+    cors:
+      allowOrigin:
+      - "*"
+      allowMethods:
+      - POST
+      - GET
+      - OPTIONS
+      - PUT
+      - DELETE
+      allowCredentials: true
+      allowHeaders:
+      - "Content-Type"
+      - "Authorization"
+      - "Accept"
+      - "Origin"
+      maxAge: "24h"
+---
+apiVersion: networking.istio.io/v1beta1
+kind: VirtualService
+metadata:
+  name: knative-ingressgateway-vs
+  namespace: istio-system
+spec:
+  hosts:
+  - "*"
+  gateways:
+  - knative-ingressgateway
+  http:
+  - match:
+    - uri:
+        prefix: /
+    route:
+    - destination:
+        host: knative-ingressgateway
+        port:
+          number: 80
+    timeout: 300s
+    retries:
+      attempts: 3
+      perTryTimeout: 15s
+      retryOn: 5xx,gateway-error,connect-failure,refused-stream

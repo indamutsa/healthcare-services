@@ -1,0 +1,262 @@
+# KServe Controller Configuration
+# This configures the KServe controller for managing InferenceServices
+
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: kserve-config
+  namespace: kserve
+  labels:
+    app.kubernetes.io/name: kserve
+    app.kubernetes.io/component: controller
+    app.kubernetes.io/part-of: ml-pipeline
+    layer: level7
+    component: kserve-controller
+data:
+  # KServe controller configuration
+  config-defaults: |
+    {
+      "defaultDeploymentMode": "Serverless",
+      "ingress": {
+        "ingressGateway": "istio-system/istio-gateway",
+        "ingressService": "istio-ingressgateway.istio-system.svc.cluster.local"
+      },
+      "storage": {
+        "s3": {
+          "endpoint": "http://minio.minio.svc.cluster.local:9000",
+          "region": "us-east-1",
+          "useHttps": false
+        }
+      }
+    }
+
+---
+# KServe Controller Deployment
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: kserve-controller
+  namespace: kserve
+  labels:
+    app.kubernetes.io/name: kserve-controller
+    app.kubernetes.io/component: controller
+    app.kubernetes.io/part-of: ml-pipeline
+    layer: level7
+    component: kserve-controller
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: kserve-controller
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: kserve-controller
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "9090"
+        prometheus.io/path: "/metrics"
+    spec:
+      serviceAccountName: kserve-controller
+      containers:
+      - name: controller
+        image: kserve/kserve-controller:v0.11.0
+        args:
+        - --enable-webhook
+        - --webhook-port=8443
+        - --metrics-addr=:9090
+        - --enable-leader-election
+        - --deployment-mode=Serverless
+        - --ingress-class=istio
+        - --ingress-service=istio-ingressgateway.istio-system.svc.cluster.local
+        env:
+        - name: NAMESPACE
+          valueFrom:
+            fieldRef:
+              fieldPath: metadata.namespace
+        - name: POD_NAME
+          valueFrom:
+            fieldRef:
+              fieldPath: metadata.name
+        - name: LEADER_ELECTION_NAMESPACE
+          valueFrom:
+            fieldRef:
+              fieldPath: metadata.namespace
+        ports:
+        - containerPort: 9090
+          name: metrics
+        - containerPort: 8443
+          name: webhook
+        resources:
+          requests:
+            memory: "256Mi"
+            cpu: "100m"
+            ephemeral-storage: "250Mi"
+          limits:
+            memory: "512Mi"
+            cpu: "500m"
+            ephemeral-storage: "500Mi"
+        livenessProbe:
+          httpGet:
+            path: /healthz
+            port: 9090
+          initialDelaySeconds: 30
+          periodSeconds: 10
+        readinessProbe:
+          httpGet:
+            path: /readyz
+            port: 9090
+          initialDelaySeconds: 5
+          periodSeconds: 5
+
+---
+# KServe Controller Service
+apiVersion: v1
+kind: Service
+metadata:
+  name: kserve-controller
+  namespace: kserve
+  labels:
+    app.kubernetes.io/name: kserve-controller
+    app.kubernetes.io/component: controller
+    app.kubernetes.io/part-of: ml-pipeline
+    layer: level7
+    component: kserve-controller
+spec:
+  selector:
+    app.kubernetes.io/name: kserve-controller
+  ports:
+  - port: 9090
+    targetPort: 9090
+    name: metrics
+  - port: 8443
+    targetPort: 8443
+    name: webhook
+  type: ClusterIP
+
+---
+# KServe Controller Service Account
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: kserve-controller
+  namespace: kserve
+  labels:
+    app.kubernetes.io/name: kserve-controller
+    app.kubernetes.io/component: controller
+    app.kubernetes.io/part-of: ml-pipeline
+    layer: level7
+    component: kserve-controller
+
+---
+# KServe Controller ClusterRole
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: kserve-controller
+  labels:
+    app.kubernetes.io/name: kserve-controller
+    app.kubernetes.io/component: controller
+    app.kubernetes.io/part-of: ml-pipeline
+    layer: level7
+    component: kserve-controller
+rules:
+- apiGroups:
+  - ""
+  resources:
+  - configmaps
+  - endpoints
+  - events
+  - persistentvolumeclaims
+  - pods
+  - secrets
+  - services
+  - serviceaccounts
+  verbs:
+  - get
+  - list
+  - watch
+  - create
+  - update
+  - patch
+  - delete
+- apiGroups:
+  - ""
+  resources:
+  - namespaces
+  verbs:
+  - get
+  - list
+  - watch
+- apiGroups:
+  - apps
+  resources:
+  - deployments
+  - replicasets
+  verbs:
+  - get
+  - list
+  - watch
+  - create
+  - update
+  - patch
+  - delete
+- apiGroups:
+  - serving.knative.dev
+  resources:
+  - services
+  verbs:
+  - get
+  - list
+  - watch
+  - create
+  - update
+  - patch
+  - delete
+- apiGroups:
+  - serving.kserve.io
+  resources:
+  - inferenceservices
+  - inferenceservices/status
+  verbs:
+  - get
+  - list
+  - watch
+  - create
+  - update
+  - patch
+  - delete
+- apiGroups:
+  - networking.istio.io
+  resources:
+  - virtualservices
+  - destinationrules
+  verbs:
+  - get
+  - list
+  - watch
+  - create
+  - update
+  - patch
+  - delete
+
+---
+# KServe Controller ClusterRoleBinding
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: kserve-controller
+  labels:
+    app.kubernetes.io/name: kserve-controller
+    app.kubernetes.io/component: controller
+    app.kubernetes.io/part-of: ml-pipeline
+    layer: level7
+    component: kserve-controller
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: kserve-controller
+subjects:
+- kind: ServiceAccount
+  name: kserve-controller
+  namespace: kserve

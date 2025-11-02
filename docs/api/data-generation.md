@@ -1,135 +1,29 @@
-## 🖥️ **Command Line Argument Usage**
+# Synthetic Data Generation
 
-**Command line** arguments that can be passed in when running the Python script.
+The data generation utilities seed Kafka topics and MinIO partitions with realistic clinical trial data. Use them for demos, integration tests, and local development without handling PHI.
 
-**Basic syntax:**
-
+## CLI Entry Point
 ```bash
-python clinical_data_generator.py [OPTIONS]
+./operations/generate-data.sh --scenario baseline --records 5000
 ```
+- `--scenario`: `baseline`, `adverse-events`, or `lab-stress`.
+- `--records`: Number of payloads to emit per topic.
+- `--level`: Optional level override if you only need specific services running.
 
-## 📝 **Argument Examples**
+## What Gets Produced
+| Scenario | Topics | Notes |
+| -------- | ------ | ----- |
+| `baseline` | `clinical-events`, `lab-results` | Evenly distributed visit events and lab metrics |
+| `adverse-events` | `clinical-events`, `adverse-events` | Spikes severity to exercise alerting |
+| `lab-stress` | `lab-results` | High volume to benchmark Spark + Redis sync |
 
-**1. Run with default settings** (infinite messages, 1-5 second intervals):
+## Data Contracts
+- Payloads follow the schemas used by Level 1 ingestion services.
+- Each batch writes to MinIO bronze and triggers DVC commits with tags of the form `demo/<scenario>/<timestamp>`.
+- Synthetic records flag `metadata.synthetic = true` so they are excluded from production analytics.
 
-```bash
-python clinical_data_generator.py
-```
+## Operational Safety
+- Always run against non-production environments.
+- Clean up by executing `./pipeline-manager.sh --clean --level all` if you want to drop generated volumes.
 
-**2. Generate exactly 10 messages:**
-
-```bash
-python clinical_data_generator.py --count 10
-```
-
-**3. Change the interval to 2-8 seconds:**
-
-```bash
-python clinical_data_generator.py --interval 2-8
-```
-
-**4. Point to a different endpoint:**
-
-```bash
-python clinical_data_generator.py --endpoint http://localhost:9080
-```
-
-**5. Enable verbose logging:**
-
-```bash
-python clinical_data_generator.py --verbose
-# or short version:
-python clinical_data_generator.py -v
-```
-
-**6. Combine multiple arguments:**
-
-```bash
-python clinical_data_generator.py --count 20 --interval 3-7 --verbose --endpoint http://localhost:8080
-```
-
-## 🔧 **Real Demo Examples**
-
-**Quick test run** (good for initial testing):
-
-```bash
-python clinical_data_generator.py --count 5 --interval 1-2 --verbose
-```
-
-**Interview demo** (continuous, realistic pacing):
-
-```bash
-python clinical_data_generator.py --interval 3-8 --verbose
-```
-
-**Fast demo** (show lots of data quickly):
-
-```bash
-python clinical_data_generator.py --count 50 --interval 1-1
-```
-
-**Production simulation** (slower, more realistic):
-
-```bash
-python clinical_data_generator.py --interval 10-30 --endpoint http://production-server:8080
-```
-
-## 🎛️ **How argparse Works**
-
-**Think of it like a restaurant order analogy:**
-
-```python
-# This is like defining the menu options
-parser.add_argument('--count', type=int, default=0)
-
-# When customer orders: "I'll take 10 messages please"
-# Command line: --count 10
-# Code receives: args.count = 10
-```
-
-**In your script:**
-
-```python
-# These lines parse what the user typed
-args = parser.parse_args()
-
-# Now you can use the values
-if args.verbose:
-    logging.getLogger().setLevel(logging.DEBUG)
-
-min_interval, max_interval = map(int, args.interval.split('-'))
-```
-
-## 💡 **Pro Tips for Your Interview Demo**
-
-**1. Show help documentation:**
-
-```bash
-python clinical_data_generator.py --help
-```
-
-**2. Start with a test run:**
-
-```bash
-python clinical_data_generator.py --count 3 --verbose
-```
-
-**3. Then show continuous generation:**
-
-```bash
-python clinical_data_generator.py --interval 2-5 --verbose
-```
-
-**4. Explain the flexibility:**
-
-```
-"Notice how I can configure the data generation rate and volume
-without changing code - this makes it perfect for different
-demo scenarios or load testing environments."
-```
-
-## 🔄 **Demo Flow Sequence**
-
-1. **First:** `--count 5 --verbose` (show data structure)
-2. **Then:** `--count 20 --interval 1-2` (show volume)
-3. **Finally:** `--interval 3-10` (realistic demo pace)
+Update scenarios and schema references here whenever new demo flows are added.

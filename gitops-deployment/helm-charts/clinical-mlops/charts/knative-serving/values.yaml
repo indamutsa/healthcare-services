@@ -1,0 +1,450 @@
+# Knative Serving Configuration
+knative:
+  serving:
+    # Enable Knative Serving
+    enabled: true
+    version: "1.10.0"
+    
+    # Domain configuration
+    domain:
+      # Default domain for services
+      template: "{{.Name}}.{{.Namespace}}.{{.Domain}}"
+      defaultDomain: "clinical-trials.local"
+      # Additional domain mappings
+      mappings: []
+    
+    # Networking configuration
+    networking:
+      # Ingress provider (istio, contour, kourier, etc.)
+      ingressProvider: "istio"
+      # Domain template for services
+      domainTemplate: "{{.Name}}.{{.Namespace}}.{{.Domain}}"
+      # Auto TLS settings
+      autoTLS: false
+      # HTTP protocol settings
+      httpProtocol: "Redirected"
+    
+    # Autoscaler settings
+    autoscaler:
+      # Enable scale to zero
+      enableScaleToZero: true
+      # Scale to zero grace period
+      scaleToZeroGracePeriodSeconds: 30
+      # Minimum replicas
+      minScale: 0
+      # Maximum replicas
+      maxScale: 10
+      # Target utilization
+      targetUtilization: 70
+      # Container concurrency
+      containerConcurrency: 0
+      # Scale up delay
+      scaleUpDelay: "0s"
+      # Scale down delay
+      scaleDownDelay: "60s"
+      # Scale down stabilization window
+      scaleDownStabilizationWindow: "60s"
+      # Panic threshold
+      panicThreshold: 200.0
+      # Panic window percentage
+      panicWindowPercentage: 10.0
+      # Target burst capacity
+      targetBurstCapacity: 200
+    
+    # Queue proxy settings
+    queueProxy:
+      # Resource requirements
+      resources:
+        requests:
+          cpu: 25m
+          memory: 32Mi
+        limits:
+          cpu: 1000m
+          memory: 1Gi
+      # Progress deadline
+      progressDeadline: 120s
+    
+    # Defaulting webhook settings
+    defaults:
+      # Default revision timeout
+      revisionTimeoutSeconds: 300
+      # Default max revision count
+      maxRevisionCount: 1000
+      # Default resources
+      resources:
+        requests:
+          cpu: 100m
+          memory: 128Mi
+        limits:
+          cpu: 1000m
+          memory: 1Gi
+      # Default affinity
+      affinity: {}
+      # Default tolerations
+      tolerations: []
+      # Default node selector
+      nodeSelector: {}
+      # Default annotations
+      annotations: {}
+      # Default labels
+      labels: {}
+
+# Controller Configuration
+controller:
+  # Replicas
+  replicas: 1
+  # Image settings
+  image:
+    repository: gcr.io/knative-releases/knative.dev/serving/cmd/controller
+    tag: "v1.10.0"
+    pullPolicy: IfNotPresent
+  # Resource requirements
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      cpu: 1000m
+      memory: 1Gi
+  # Environment variables
+  env: []
+  # Node selector
+  nodeSelector: {}
+  # Tolerations
+  tolerations: []
+  # Affinity
+  affinity: {}
+  # Security context
+  podSecurityContext:
+    runAsNonRoot: true
+    runAsUser: 1000
+    fsGroup: 2000
+  # Container security context
+  containerSecurityContext:
+    allowPrivilegeEscalation: false
+    readOnlyRootFilesystem: true
+    capabilities:
+      drop:
+      - ALL
+  # Liveness probe
+  livenessProbe:
+    httpGet:
+      path: /healthz
+      port: 8080
+    initialDelaySeconds: 30
+    periodSeconds: 10
+    timeoutSeconds: 5
+    failureThreshold: 3
+  # Readiness probe
+  readinessProbe:
+    httpGet:
+      path: /readyz
+      port: 8080
+    initialDelaySeconds: 15
+    periodSeconds: 5
+    timeoutSeconds: 5
+    failureThreshold: 3
+
+# Activator Configuration
+activator:
+  # Replicas
+  replicas: 2
+  # Image settings
+  image:
+    repository: gcr.io/knative-releases/knative.dev/serving/cmd/activator
+    tag: "v1.10.0"
+    pullPolicy: IfNotPresent
+  # Resource requirements
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      cpu: 1000m
+      memory: 1Gi
+  # Environment variables
+  env: []
+  # Node selector
+  nodeSelector: {}
+  # Tolerations
+  tolerations: []
+  # Affinity
+  affinity: {}
+  # Security context
+  podSecurityContext:
+    runAsNonRoot: true
+    runAsUser: 1000
+    fsGroup: 2000
+  # Container security context
+  containerSecurityContext:
+    allowPrivilegeEscalation: false
+    readOnlyRootFilesystem: true
+    capabilities:
+      drop:
+      - ALL
+  # Liveness probe
+  livenessProbe:
+    httpGet:
+      path: /healthz
+      port: 8012
+    initialDelaySeconds: 30
+    periodSeconds: 10
+    timeoutSeconds: 5
+    failureThreshold: 3
+  # Readiness probe
+  readinessProbe:
+    httpGet:
+      path: /readyz
+      port: 8012
+    initialDelaySeconds: 15
+    periodSeconds: 5
+    timeoutSeconds: 5
+    failureThreshold: 3
+
+# Autoscaler Configuration
+autoscaler:
+  # Replicas
+  replicas: 2
+  # Image settings
+  image:
+    repository: gcr.io/knative-releases/knative.dev/serving/cmd/autoscaler
+    tag: "v1.10.0"
+    pullPolicy: IfNotPresent
+  # Resource requirements
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      cpu: 1000m
+      memory: 1Gi
+  # Environment variables
+  env: []
+  # Node selector
+  nodeSelector: {}
+  # Tolerations
+  tolerations: []
+  # Affinity
+  affinity: {}
+  # Security context
+  podSecurityContext:
+    runAsNonRoot: true
+    runAsUser: 1000
+    fsGroup: 2000
+  # Container security context
+  containerSecurityContext:
+    allowPrivilegeEscalation: false
+    readOnlyRootFilesystem: true
+    capabilities:
+      drop:
+      - ALL
+  # Liveness probe
+  livenessProbe:
+    httpGet:
+      path: /healthz
+      port: 8080
+    initialDelaySeconds: 30
+    periodSeconds: 10
+    timeoutSeconds: 5
+    failureThreshold: 3
+  # Readiness probe
+  readinessProbe:
+    httpGet:
+      path: /readyz
+      port: 8080
+    initialDelaySeconds: 15
+    periodSeconds: 5
+    timeoutSeconds: 5
+    failureThreshold: 3
+
+# Webhook Configuration
+webhook:
+  # Replicas
+  replicas: 1
+  # Image settings
+  image:
+    repository: gcr.io/knative-releases/knative.dev/serving/cmd/webhook
+    tag: "v1.10.0"
+    pullPolicy: IfNotPresent
+  # Port settings
+  port: 8443
+  # Resource requirements
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      cpu: 1000m
+      memory: 1Gi
+  # Environment variables
+  env: []
+  # Node selector
+  nodeSelector: {}
+  # Tolerations
+  tolerations: []
+  # Affinity
+  affinity: {}
+  # Security context
+  podSecurityContext:
+    runAsNonRoot: true
+    runAsUser: 1000
+    fsGroup: 2000
+  # Container security context
+  containerSecurityContext:
+    allowPrivilegeEscalation: false
+    readOnlyRootFilesystem: true
+    capabilities:
+      drop:
+      - ALL
+  # Liveness probe
+  livenessProbe:
+    httpGet:
+      path: /healthz
+      port: 8443
+      scheme: HTTPS
+    initialDelaySeconds: 30
+    periodSeconds: 10
+    timeoutSeconds: 5
+    failureThreshold: 3
+  # Readiness probe
+  readinessProbe:
+    httpGet:
+      path: /readyz
+      port: 8443
+      scheme: HTTPS
+    initialDelaySeconds: 15
+    periodSeconds: 5
+    timeoutSeconds: 5
+    failureThreshold: 3
+
+# Network Configuration
+network:
+  # Ingress configuration
+  ingress:
+    # Ingress class
+    class: "istio.ingress.networking.knative.dev"
+    # Additional ingress annotations
+    annotations: {}
+    # Additional ingress labels
+    labels: {}
+  
+  # Domain configuration
+  domain:
+    # Domain mappings
+    mappings: []
+  
+  # Gateway configuration
+  gateway:
+    # Ingress gateway
+    ingress:
+      name: "knative-ingressgateway"
+      namespace: "istio-system"
+      selector:
+        istio: ingressgateway
+    # Local gateway
+    local:
+      name: "knative-localgateway"
+      namespace: "istio-system"
+      selector:
+        istio: knative-localgateway
+
+# Cert-Manager Integration
+certManager:
+  # Enable cert-manager integration
+  enabled: false
+  # Certificate issuer
+  issuerRef:
+    name: "letsencrypt-prod"
+    kind: "ClusterIssuer"
+  # Certificate settings
+  certificate:
+    duration: "2160h"
+    renewBefore: "360h"
+
+# Monitoring Configuration
+monitoring:
+  # Prometheus metrics
+  prometheus:
+    enabled: true
+    port: 9090
+    path: "/metrics"
+    serviceMonitor:
+      enabled: true
+      namespace: "monitoring"
+      labels: {}
+      annotations: {}
+  
+  # OpenTelemetry
+  openTelemetry:
+    enabled: false
+    endpoint: ""
+    sampleRate: 0.1
+  
+  # Logging
+  logging:
+    # Log level
+    level: "info"
+    # Log format
+    format: "json"
+
+# Global Settings
+global:
+  # Namespace
+  namespace: "knative-serving"
+  
+  # Image registry and pull policy
+  imageRegistry: ""
+  imagePullPolicy: "IfNotPresent"
+  imagePullSecrets: []
+  
+  # Resource defaults
+  defaultResources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      cpu: 1000m
+      memory: 1Gi
+  
+  # Storage class
+  storageClass: "standard"
+  
+  # Common labels and annotations
+  labels: {}
+  annotations: {}
+  
+  # Security context
+  podSecurityContext:
+    runAsNonRoot: true
+    runAsUser: 1000
+    fsGroup: 2000
+  containerSecurityContext:
+    allowPrivilegeEscalation: false
+    readOnlyRootFilesystem: true
+    capabilities:
+      drop:
+      - ALL
+
+# Istio Configuration
+istio:
+  # Enable Istio integration
+  enabled: true
+  # Istio namespace
+  namespace: "istio-system"
+  # Gateway configuration
+  gateways:
+    enabled: true
+    # Ingress gateway
+    ingress:
+      name: "knative-ingressgateway"
+      namespace: "istio-system"
+    # Local gateway
+    local:
+      name: "knative-localgateway"
+      namespace: "istio-system"
+  # Virtual service configuration
+  virtualServices:
+    enabled: true
+  # Destination rule configuration
+  destinationRules:
+    enabled: true
