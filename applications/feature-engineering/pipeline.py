@@ -22,7 +22,8 @@ from features import (
 )
 
 # Import feature store
-from feature_store import FeatureStore
+# from feature_store import FeatureStore  # Old custom implementation
+from feast_feature_store import FeastFeatureStore  # New Feast implementation
 
 
 class FeatureEngineeringPipeline:
@@ -62,7 +63,7 @@ class FeatureEngineeringPipeline:
         self.derived_gen = DerivedFeatureGenerator(self.config)
         
         # Initialize feature store
-        self.feature_store = FeatureStore(self.config, self.spark)
+        self.feature_store = FeastFeatureStore(self.config, self.spark)
         
         # Initialize metadata tracker
         self.metadata = FeatureMetadata()

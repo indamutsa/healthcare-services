@@ -1,6 +1,18 @@
 # Feature Engineering Pipeline
 
-Generate 120+ ML features from clinical trial data.
+Generate 120+ ML features from clinical trial data using **Feast Framework**.
+
+## 🆕 Feast Integration
+
+The pipeline now uses **Feast** for feature store management while maintaining the same inputs and outputs.
+
+**Benefits:**
+- Centralized feature registry
+- Point-in-time correctness
+- Built-in monitoring
+- Feature versioning
+
+See [FEAST_INTEGRATION.md](FEAST_INTEGRATION.md) for details.
 
 ## Quick Start
 ```bash

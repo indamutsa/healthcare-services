@@ -12,6 +12,10 @@ COPY features /app/features
 COPY utils /app/utils
 COPY pipeline.py /app/
 COPY feature_store.py /app/
+COPY feast_feature_store.py /app/
+COPY feature_definitions.py /app/
+COPY feature_store.yaml /app/
+COPY init_feast.py /app/
 
 # Create data directory for metadata
 RUN mkdir -p /app/data && chmod 777 /app/data

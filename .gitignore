@@ -69,4 +69,5 @@ coverage/
 .claude
 .codex
 .opencode
-.venv
+.venv/
+venv/
