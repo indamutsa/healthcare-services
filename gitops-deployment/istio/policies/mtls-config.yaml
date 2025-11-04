@@ -1,0 +1,137 @@
+# Istio mTLS Configuration for Clinical MLOps Platform
+# Enforces mutual TLS for service-to-service communication
+
+---
+# Namespace-wide mTLS policy for clinical-mlops namespace
+apiVersion: security.istio.io/v1beta1
+kind: PeerAuthentication
+metadata:
+  name: default
+  namespace: clinical-mlops
+spec:
+  mtls:
+    mode: STRICT
+
+---
+# Permissive mTLS for external services that need to communicate without mTLS
+apiVersion: security.istio.io/v1beta1
+kind: PeerAuthentication
+metadata:
+  name: external-services
+  namespace: clinical-mlops
+spec:
+  selector:
+    matchLabels:
+      app: external-service
+  mtls:
+    mode: PERMISSIVE
+
+---
+# Strict mTLS for critical services
+apiVersion: security.istio.io/v1beta1
+kind: PeerAuthentication
+metadata:
+  name: critical-services
+  namespace: clinical-mlops
+spec:
+  selector:
+    matchLabels:
+      critical: "true"
+  mtls:
+    mode: STRICT
+
+---
+# mTLS for ML services
+apiVersion: security.istio.io/v1beta1
+kind: PeerAuthentication
+metadata:
+  name: ml-services
+  namespace: clinical-mlops
+spec:
+  selector:
+    matchLabels:
+      component: ml
+  mtls:
+    mode: STRICT
+
+---
+# mTLS for data services
+apiVersion: security.istio.io/v1beta1
+kind: PeerAuthentication
+metadata:
+  name: data-services
+  namespace: clinical-mlops
+spec:
+  selector:
+    matchLabels:
+      component: data
+  mtls:
+    mode: STRICT
+
+---
+# Destination Rules with mTLS configuration
+apiVersion: networking.istio.io/v1beta1
+kind: DestinationRule
+metadata:
+  name: mtls-clinical-gateway
+  namespace: clinical-mlops
+spec:
+  host: clinical-gateway.clinical-mlops.svc.cluster.local
+  trafficPolicy:
+    tls:
+      mode: ISTIO_MUTUAL
+
+---
+apiVersion: networking.istio.io/v1beta1
+kind: DestinationRule
+metadata:
+  name: mtls-model-serving
+  namespace: clinical-mlops
+spec:
+  host: model-serving.clinical-mlops.svc.cluster.local
+  trafficPolicy:
+    tls:
+      mode: ISTIO_MUTUAL
+
+---
+apiVersion: networking.istio.io/v1beta1
+kind: DestinationRule
+metadata:
+  name: mtls-kafka
+  namespace: clinical-mlops
+spec:
+  host: kafka.clinical-mlops.svc.cluster.local
+  trafficPolicy:
+    tls:
+      mode: ISTIO_MUTUAL
+
+---
+apiVersion: networking.istio.io/v1beta1
+kind: DestinationRule
+metadata:
+  name: mtls-feature-store
+  namespace: clinical-mlops
+spec:
+  host: feature-store.clinical-mlops.svc.cluster.local
+  trafficPolicy:
+    tls:
+      mode: ISTIO_MUTUAL
+
+---
+# Service-specific mTLS policies for progressive rollout
+apiVersion: security.istio.io/v1beta1
+kind: PeerAuthentication
+metadata:
+  name: progressive-mtls
+  namespace: clinical-mlops
+spec:
+  selector:
+    matchLabels:
+      progressive-mtls: "enabled"
+  mtls:
+    mode: PERMISSIVE
+  portLevelMtls:
+    8080:
+      mode: STRICT
+    9092:
+      mode: STRICT

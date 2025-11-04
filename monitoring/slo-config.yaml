@@ -1,0 +1,208 @@
+# Clinical MLOps Platform SLO Configuration
+# Defines Service Level Objectives for all platform components
+
+services:
+  platform:
+    name: "Clinical MLOps Platform"
+    team: "platform"
+    criticality: "critical"
+
+slo_definitions:
+  platform:
+    availability:
+      target: 99.9%
+      window: 7d
+      description: "Overall platform availability including all services"
+      alert_thresholds:
+        warning: 99.5%
+        critical: 99.0%
+    
+    latency:
+      target: "95th percentile < 1s"
+      window: 5m
+      description: "API response time for critical endpoints"
+      alert_thresholds:
+        warning: 1s
+        critical: 2s
+
+  services:
+    clinical-gateway:
+      availability:
+        target: 99.9%
+        window: 7d
+        description: "Clinical data gateway service availability"
+      latency:
+        target: "95th percentile < 500ms"
+        window: 5m
+        description: "Clinical data API response time"
+    
+    model-serving:
+      availability:
+        target: 99.5%
+        window: 7d
+        description: "Model inference service availability"
+      latency:
+        target: "95th percentile < 2s"
+        window: 5m
+        description: "Model inference response time"
+      throughput:
+        target: "1000 req/min"
+        window: 1m
+        description: "Model inference throughput"
+    
+    data-pipeline:
+      availability:
+        target: 99.5%
+        window: 7d
+        description: "Data processing pipeline availability"
+      latency:
+        target: "Processing lag < 5min"
+        window: 10m
+        description: "Data processing pipeline lag"
+      throughput:
+        target: "10000 records/min"
+        window: 1m
+        description: "Data processing throughput"
+
+  ml-models:
+    clinical-risk-model:
+      performance:
+        accuracy:
+          target: 80%
+          window: 1h
+          description: "Model accuracy threshold"
+        precision:
+          target: 75%
+          window: 1h
+          description: "Model precision threshold"
+        recall:
+          target: 75%
+          window: 1h
+          description: "Model recall threshold"
+      drift:
+        psi_threshold: 0.25
+        ks_threshold: 0.15
+        window: 1h
+        description: "Data drift detection thresholds"
+    
+    adverse-event-predictor:
+      performance:
+        accuracy:
+          target: 75%
+          window: 1h
+          description: "Model accuracy threshold"
+        precision:
+          target: 70%
+          window: 1h
+          description: "Model precision threshold"
+        recall:
+          target: 80%
+          window: 1h
+          description: "Model recall threshold"
+      drift:
+        psi_threshold: 0.30
+        ks_threshold: 0.20
+        window: 1h
+        description: "Data drift detection thresholds"
+
+  infrastructure:
+    kubernetes:
+      availability:
+        target: 99.9%
+        window: 7d
+        description: "Kubernetes cluster availability"
+      resource_utilization:
+        cpu:
+          target: "< 80%"
+          window: 5m
+          description: "CPU utilization threshold"
+        memory:
+          target: "< 80%"
+          window: 5m
+          description: "Memory utilization threshold"
+    
+    storage:
+      availability:
+        target: 99.9%
+        window: 7d
+        description: "Storage system availability"
+      capacity:
+        target: "< 80%"
+        window: 5m
+        description: "Storage capacity utilization"
+
+  business:
+    data-quality:
+      completeness:
+        target: 99.5%
+        window: 1h
+        description: "Data completeness for clinical records"
+      timeliness:
+        target: "< 5min lag"
+        window: 10m
+        description: "Data processing timeliness"
+    
+    model-effectiveness:
+      prediction-coverage:
+        target: 95%
+        window: 1h
+        description: "Percentage of requests with valid predictions"
+      business-impact:
+        target: "< 1% false negatives"
+        window: 24h
+        description: "Business impact threshold for clinical predictions"
+
+# Error Budget Configuration
+error_budgets:
+  platform:
+    monthly_budget: 43m 12s  # 99.9% availability over 30 days
+    burn_rate_alerts:
+      fast_burn: 5x
+      slow_burn: 1.5x
+  
+  critical_services:
+    monthly_budget: 3h 36m  # 99.5% availability over 30 days
+    burn_rate_alerts:
+      fast_burn: 3x
+      slow_burn: 1.2x
+
+# Alert Escalation Policy
+alert_escalation:
+  levels:
+    - level: 1
+      team: platform
+      timeout: 5m
+      channels: ["slack-platform-alerts"]
+    - level: 2
+      team: devops
+      timeout: 15m
+      channels: ["slack-devops-alerts", "pagerduty"]
+    - level: 3
+      team: management
+      timeout: 30m
+      channels: ["slack-management", "pagerduty-critical"]
+
+# Alerting Configuration
+alerting:
+  enabled: true
+  notification_channels:
+    - slack-platform-alerts
+    - pagerduty
+    - email-alerts
+  escalation_policies:
+    - name: "platform-critical"
+      conditions:
+        - severity: critical
+          timeout: 5m
+      actions:
+        - notify: ["slack-platform-alerts", "pagerduty"]
+
+# Dashboard Configuration
+dashboard_config:
+  refresh_interval: 30s
+  time_range_default: 7d
+  time_range_options: ["1h", "6h", "24h", "7d", "30d"]
+  annotations:
+    - deployments
+    - slo_violations
+    - incidents

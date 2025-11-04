@@ -1,0 +1,132 @@
+groups:
+  - name: slo.rules
+    rules:
+      # SLO Violation Alerts
+      - alert: SLOLatencyViolation
+        expr: histogram_quantile(0.95, rate(http_server_request_duration_seconds_bucket[5m])) > 1
+        for: 5m
+        labels:
+          severity: warning
+          team: platform
+          slo: latency
+        annotations:
+          summary: "Latency SLO violation detected"
+          description: "95th percentile latency is above 1 second for service {{ $labels.service }}"
+
+      - alert: SLOAvailabilityViolation
+        expr: (sum(rate(http_server_requests_total{status=~\"5..\"}[1h])) / sum(rate(http_server_requests_total[1h]))) * 100 > 0.1
+        for: 5m
+        labels:
+          severity: critical
+          team: platform
+          slo: availability
+        annotations:
+          summary: "Availability SLO violation detected"
+          description: "Error rate is above 0.1% (99.9% availability SLO) for service {{ $labels.service }}"
+
+      - alert: SLOModelPerformanceViolation
+        expr: model_accuracy < 0.75
+        for: 15m
+        labels:
+          severity: warning
+          team: ml-team
+          slo: model-performance
+        annotations:
+          summary: "Model performance SLO violation"
+          description: "Model accuracy is below 75% for model {{ $labels.model }}"
+
+      - alert: SLOModelLatencyViolation
+        expr: histogram_quantile(0.95, rate(model_inference_duration_seconds_bucket[5m])) > 2
+        for: 5m
+        labels:
+          severity: warning
+          team: ml-team
+          slo: model-latency
+        annotations:
+          summary: "Model latency SLO violation"
+          description: "Model inference latency is above 2 seconds for model {{ $labels.model }}"
+
+      - alert: SLODataPipelineViolation
+        expr: data_pipeline_lag_seconds > 300
+        for: 10m
+        labels:
+          severity: warning
+          team: data-engineering
+          slo: data-pipeline
+        annotations:
+          summary: "Data pipeline SLO violation"
+          description: "Data pipeline lag is above 5 minutes for pipeline {{ $labels.pipeline }}"
+
+      - alert: SLOErrorBudgetBurnRate
+        expr: (sum(rate(http_server_requests_total{status=~\"5..\"}[1h])) / sum(rate(http_server_requests_total[1h]))) / (sum(rate(http_server_requests_total{status=~\"5..\"}[7d])) / sum(rate(http_server_requests_total[7d]))) > 5
+        for: 5m
+        labels:
+          severity: critical
+          team: platform
+          slo: error-budget
+        annotations:
+          summary: "High error budget burn rate"
+          description: "Error budget burn rate is 5x higher than average for service {{ $labels.service }}"
+
+      - alert: SLOErrorBudgetExhausted
+        expr: (sum(rate(http_server_requests_total{status=~\"5..\"}[7d])) / sum(rate(http_server_requests_total[7d]))) * 100 > 0.5
+        for: 1m
+        labels:
+          severity: critical
+          team: platform
+          slo: error-budget
+        annotations:
+          summary: "Error budget exhausted"
+          description: "Error budget for 99.5% availability SLO has been exhausted for service {{ $labels.service }}"
+
+      # Multi-Service SLO Alerts
+      - alert: PlatformWideSLOViolation
+        expr: (sum(rate(http_server_requests_total{status=~\"5..\"}[1h])) / sum(rate(http_server_requests_total[1h]))) * 100 > 1
+        for: 5m
+        labels:
+          severity: critical
+          team: platform
+          slo: platform-availability
+        annotations:
+          summary: "Platform-wide SLO violation"
+          description: "Platform-wide error rate is above 1% (99% availability SLO)"
+
+      - alert: CriticalServiceSLOViolation
+        expr: (
+          (sum by(service) (rate(http_server_requests_total{status=~\"5..\"}[1h])) / sum by(service) (rate(http_server_requests_total[1h]))) * 100 > 0.5
+          and on(service) (
+            service =~ \"clinical-gateway|model-serving|data-pipeline\"
+          )
+        )
+        for: 3m
+        labels:
+          severity: critical
+          team: platform
+          slo: critical-services
+        annotations:
+          summary: "Critical service SLO violation"
+          description: "Critical service {{ $labels.service }} has error rate above 0.5% (99.5% availability SLO)"
+
+      # SLO Recording Rules
+      - record: slo:availability:7d
+        expr: 100 * (1 - (sum(rate(http_server_requests_total{status=~\"5..\"}[7d])) / sum(rate(http_server_requests_total[7d]))))
+        labels:
+          slo_type: availability
+          window: 7d
+
+      - record: slo:latency:95p
+        expr: histogram_quantile(0.95, rate(http_server_request_duration_seconds_bucket[5m]))
+        labels:
+          slo_type: latency
+          percentile: 95
+
+      - record: slo:error_budget:remaining
+        expr: 100 - (sum(rate(http_server_requests_total{status=~\"5..\"}[7d])) / sum(rate(http_server_requests_total[7d])) * 100)
+        labels:
+          slo_type: error_budget
+
+      - record: slo:burn_rate:1h
+        expr: (sum(rate(http_server_requests_total{status=~\"5..\"}[1h])) / sum(rate(http_server_requests_total[1h]))) / (sum(rate(http_server_requests_total{status=~\"5..\"}[7d])) / sum(rate(http_server_requests_total[7d])))
+        labels:
+          slo_type: burn_rate
+          window: 1h

@@ -8,6 +8,7 @@ global:
 # Alerting rules
 rule_files:
   - "alerts/*.yml"
+  - "alerts/*.yaml"
   - "rules/*.yml"
 
 # Alertmanager configuration

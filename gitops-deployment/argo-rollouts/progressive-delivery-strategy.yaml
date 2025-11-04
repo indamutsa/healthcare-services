@@ -1,0 +1,335 @@
+# Progressive Delivery Strategy for Clinical MLOps Platform
+# Integrates Istio mTLS, Argo Rollouts, and comprehensive analysis
+
+---
+# Progressive Delivery Configuration
+apiVersion: argoproj.io/v1alpha1
+kind: Rollout
+metadata:
+  name: clinical-gateway-progressive
+  namespace: clinical-mlops
+spec:
+  replicas: 3
+  strategy:
+    canary:
+      # Traffic routing with Istio
+      trafficRouting:
+        istio:
+          virtualService:
+            name: clinical-gateway-vs
+            routes:
+            - primary
+          destinationRule:
+            name: mtls-clinical-gateway
+            canarySubsetName: canary
+            stableSubsetName: stable
+      
+      # Progressive rollout steps with comprehensive analysis
+      steps:
+      # Step 1: 10% traffic with basic health checks
+      - setWeight: 10
+      - pause:
+          duration: 2m
+      - analysis:
+          templates:
+          - templateName: success-rate
+          - templateName: latency-check
+          args:
+          - name: service-name
+            value: clinical-gateway
+          - name: latency-threshold
+            value: "500ms"
+      
+      # Step 2: 25% traffic with SLO compliance
+      - setWeight: 25
+      - pause:
+          duration: 5m
+      - analysis:
+          templates:
+          - templateName: slo-compliance-analysis
+          - templateName: resource-utilization-analysis
+          args:
+          - name: service-name
+            value: clinical-gateway
+          - name: availability-threshold
+            value: "0.999"
+          - name: latency-threshold
+            value: "0.5"
+      
+      # Step 3: 50% traffic with business metrics
+      - setWeight: 50
+      - pause:
+          duration: 10m
+      - analysis:
+          templates:
+          - templateName: business-metrics-analysis
+          - templateName: data-quality-check
+          args:
+          - name: service-name
+            value: clinical-gateway
+          - name: false-negative-threshold
+            value: "0.005"
+      
+      # Step 4: 75% traffic with full validation
+      - setWeight: 75
+      - pause:
+          duration: 15m
+      - analysis:
+          templates:
+          - templateName: success-rate
+          - templateName: latency-check
+          - templateName: slo-compliance-analysis
+          - templateName: business-metrics-analysis
+          args:
+          - name: service-name
+            value: clinical-gateway
+          - name: latency-threshold
+            value: "500ms"
+          - name: availability-threshold
+            value: "0.999"
+      
+      # Step 5: 100% traffic - full promotion
+      - setWeight: 100
+
+  selector:
+    matchLabels:
+      app: clinical-gateway
+  template:
+    metadata:
+      labels:
+        app: clinical-gateway
+        version: stable
+        progressive-mtls: "enabled"
+    spec:
+      containers:
+      - name: clinical-gateway
+        image: clinical-gateway:latest
+        ports:
+        - containerPort: 8000
+          name: http
+        env:
+        - name: ISTIO_MUTUAL_TLS
+          value: "enabled"
+        resources:
+          requests:
+            cpu: 100m
+            memory: 256Mi
+          limits:
+            cpu: 500m
+            memory: 512Mi
+        livenessProbe:
+          httpGet:
+            path: /health
+            port: http
+          initialDelaySeconds: 30
+          periodSeconds: 10
+        readinessProbe:
+          httpGet:
+            path: /ready
+            port: http
+          initialDelaySeconds: 10
+          periodSeconds: 5
+
+---
+# Model Serving Progressive Delivery with ML-specific analysis
+apiVersion: argoproj.io/v1alpha1
+kind: Rollout
+metadata:
+  name: model-serving-progressive
+  namespace: clinical-mlops
+spec:
+  replicas: 2
+  strategy:
+    canary:
+      trafficRouting:
+        istio:
+          virtualService:
+            name: model-serving-vs
+            routes:
+            - primary
+          destinationRule:
+            name: mtls-model-serving
+            canarySubsetName: canary
+            stableSubsetName: stable
+      
+      steps:
+      # Step 1: 5% traffic with model performance validation
+      - setWeight: 5
+      - pause:
+          duration: 5m
+      - analysis:
+          templates:
+          - templateName: model-performance-analysis
+          - templateName: data-drift-analysis
+          args:
+          - name: service-name
+            value: model-serving
+          - name: model-name
+            value: clinical-risk-model
+          - name: accuracy-threshold
+            value: "0.75"
+          - name: latency-threshold
+            value: "2.0"
+          - name: psi-threshold
+            value: "0.25"
+      
+      # Step 2: 20% traffic with business impact validation
+      - setWeight: 20
+      - pause:
+          duration: 10m
+      - analysis:
+          templates:
+          - templateName: business-metrics-analysis
+          - templateName: slo-compliance-analysis
+          args:
+          - name: service-name
+            value: model-serving
+          - name: false-negative-threshold
+            value: "0.01"
+          - name: availability-threshold
+            value: "0.995"
+      
+      # Step 3: 50% traffic with comprehensive validation
+      - setWeight: 50
+      - pause:
+          duration: 15m
+      - analysis:
+          templates:
+          - templateName: model-performance-analysis
+          - templateName: data-drift-analysis
+          - templateName: business-metrics-analysis
+          - templateName: resource-utilization-analysis
+          args:
+          - name: service-name
+            value: model-serving
+          - name: model-name
+            value: clinical-risk-model
+      
+      # Step 4: 100% traffic - full promotion
+      - setWeight: 100
+
+  selector:
+    matchLabels:
+      app: model-serving
+  template:
+    metadata:
+      labels:
+        app: model-serving
+        version: stable
+        component: ml
+        progressive-mtls: "enabled"
+    spec:
+      containers:
+      - name: model-serving
+        image: model-serving:latest
+        ports:
+        - containerPort: 8080
+          name: http
+        env:
+        - name: ISTIO_MUTUAL_TLS
+          value: "enabled"
+        resources:
+          requests:
+            cpu: 200m
+            memory: 512Mi
+          limits:
+            cpu: 1000m
+            memory: 1Gi
+
+---
+# Data Pipeline Progressive Delivery
+apiVersion: argoproj.io/v1alpha1
+kind: Rollout
+metadata:
+  name: data-pipeline-progressive
+  namespace: clinical-mlops
+spec:
+  replicas: 2
+  strategy:
+    blueGreen:
+      activeService: data-pipeline-active
+      previewService: data-pipeline-preview
+      autoPromotionEnabled: false
+      scaleDownDelaySeconds: 60
+      
+      # Pre-promotion analysis
+      prePromotionAnalysis:
+        templates:
+        - templateName: data-quality-check
+        - templateName: resource-utilization-analysis
+        args:
+        - name: service-name
+          value: data-pipeline-preview
+        - name: cpu-threshold
+          value: "0.7"
+        - name: memory-threshold
+          value: "0.7"
+      
+      # Post-promotion analysis
+      postPromotionAnalysis:
+        templates:
+        - templateName: success-rate
+        - templateName: latency-check
+        args:
+        - name: service-name
+          value: data-pipeline-active
+        - name: latency-threshold
+          value: "300s"
+
+  selector:
+    matchLabels:
+      app: data-pipeline
+  template:
+    metadata:
+      labels:
+        app: data-pipeline
+        version: stable
+        component: data
+        progressive-mtls: "enabled"
+    spec:
+      containers:
+      - name: data-pipeline
+        image: data-pipeline:latest
+        ports:
+        - containerPort: 8080
+          name: http
+        env:
+        - name: ISTIO_MUTUAL_TLS
+          value: "enabled"
+
+---
+# Additional Analysis Template for Data Quality
+apiVersion: argoproj.io/v1alpha1
+kind: AnalysisTemplate
+metadata:
+  name: data-quality-check
+  namespace: clinical-mlops
+spec:
+  args:
+  - name: service-name
+  - name: completeness-threshold
+    value: "0.995"
+  - name: timeliness-threshold
+    value: "300"
+  metrics:
+  - name: data-completeness
+    interval: 60s
+    count: 5
+    successCondition: result[0] >= {{args.completeness-threshold}}
+    failureLimit: 2
+    provider:
+      prometheus:
+        address: http://prometheus:9090
+        query: |
+          data_completeness_ratio{service="{{args.service-name}}"}
+  
+  - name: data-timeliness
+    interval: 60s
+    count: 5
+    successCondition: result[0] <= {{args.timeliness-threshold}}
+    failureLimit: 2
+    provider:
+      prometheus:
+        address: http://prometheus:9090
+        query: |
+          data_pipeline_lag_seconds{service="{{args.service-name}}"}

@@ -1,0 +1,198 @@
+# Enhanced Analysis Templates for Progressive Delivery
+# Includes ML-specific metrics and business KPIs
+
+---
+# Model Performance Analysis Template
+apiVersion: argoproj.io/v1alpha1
+kind: AnalysisTemplate
+metadata:
+  name: model-performance-analysis
+  namespace: clinical-mlops
+spec:
+  args:
+  - name: service-name
+  - name: model-name
+  - name: accuracy-threshold
+    value: "0.75"
+  - name: latency-threshold
+    value: "2.0"
+  metrics:
+  - name: model-accuracy
+    interval: 30s
+    count: 10
+    successCondition: result[0] >= {{args.accuracy-threshold}}
+    failureLimit: 3
+    provider:
+      prometheus:
+        address: http://prometheus:9090
+        query: |
+          model_accuracy{service="{{args.service-name}}",model="{{args.model-name}}"}
+  
+  - name: model-latency
+    interval: 30s
+    count: 10
+    successCondition: result[0] <= {{args.latency-threshold}}
+    failureLimit: 3
+    provider:
+      prometheus:
+        address: http://prometheus:9090
+        query: |
+          histogram_quantile(0.95,
+            sum(rate(model_inference_duration_seconds_bucket{service="{{args.service-name}}",model="{{args.model-name}}"}[2m])) by (le)
+          )
+
+---
+# Data Drift Analysis Template
+apiVersion: argoproj.io/v1alpha1
+kind: AnalysisTemplate
+metadata:
+  name: data-drift-analysis
+  namespace: clinical-mlops
+spec:
+  args:
+  - name: service-name
+  - name: model-name
+  - name: psi-threshold
+    value: "0.25"
+  - name: ks-threshold
+    value: "0.15"
+  metrics:
+  - name: psi-score
+    interval: 60s
+    count: 5
+    successCondition: result[0] <= {{args.psi-threshold}}
+    failureLimit: 2
+    provider:
+      prometheus:
+        address: http://prometheus:9090
+        query: |
+          data_drift_psi{service="{{args.service-name}}",model="{{args.model-name}}"}
+  
+  - name: ks-score
+    interval: 60s
+    count: 5
+    successCondition: result[0] <= {{args.ks-threshold}}
+    failureLimit: 2
+    provider:
+      prometheus:
+        address: http://prometheus:9090
+        query: |
+          data_drift_ks{service="{{args.service-name}}",model="{{args.model-name}}"}
+
+---
+# Business Metrics Analysis Template
+apiVersion: argoproj.io/v1alpha1
+kind: AnalysisTemplate
+metadata:
+  name: business-metrics-analysis
+  namespace: clinical-mlops
+spec:
+  args:
+  - name: service-name
+  - name: false-negative-threshold
+    value: "0.01"
+  - name: prediction-coverage-threshold
+    value: "0.95"
+  metrics:
+  - name: false-negative-rate
+    interval: 60s
+    count: 5
+    successCondition: result[0] <= {{args.false-negative-threshold}}
+    failureLimit: 2
+    provider:
+      prometheus:
+        address: http://prometheus:9090
+        query: |
+          model_false_negative_rate{service="{{args.service-name}}"}
+  
+  - name: prediction-coverage
+    interval: 60s
+    count: 5
+    successCondition: result[0] >= {{args.prediction-coverage-threshold}}
+    failureLimit: 2
+    provider:
+      prometheus:
+        address: http://prometheus:9090
+        query: |
+          model_prediction_coverage{service="{{args.service-name}}"}
+
+---
+# SLO Compliance Analysis Template
+apiVersion: argoproj.io/v1alpha1
+kind: AnalysisTemplate
+metadata:
+  name: slo-compliance-analysis
+  namespace: clinical-mlops
+spec:
+  args:
+  - name: service-name
+  - name: availability-threshold
+    value: "0.995"
+  - name: latency-threshold
+    value: "1.0"
+  metrics:
+  - name: availability-slo
+    interval: 30s
+    count: 10
+    successCondition: result[0] >= {{args.availability-threshold}}
+    failureLimit: 3
+    provider:
+      prometheus:
+        address: http://prometheus:9090
+        query: |
+          1 - (
+            sum(rate(http_server_requests_total{service="{{args.service-name}}",status=~"5.."}[5m])) /
+            sum(rate(http_server_requests_total{service="{{args.service-name}}"}[5m]))
+          )
+  
+  - name: latency-slo
+    interval: 30s
+    count: 10
+    successCondition: result[0] <= {{args.latency-threshold}}
+    failureLimit: 3
+    provider:
+      prometheus:
+        address: http://prometheus:9090
+        query: |
+          histogram_quantile(0.95,
+            sum(rate(http_server_request_duration_seconds_bucket{service="{{args.service-name}}"}[5m])) by (le)
+          )
+
+---
+# Resource Utilization Analysis Template
+apiVersion: argoproj.io/v1alpha1
+kind: AnalysisTemplate
+metadata:
+  name: resource-utilization-analysis
+  namespace: clinical-mlops
+spec:
+  args:
+  - name: service-name
+  - name: cpu-threshold
+    value: "0.8"
+  - name: memory-threshold
+    value: "0.8"
+  metrics:
+  - name: cpu-utilization
+    interval: 30s
+    count: 10
+    successCondition: result[0] <= {{args.cpu-threshold}}
+    failureLimit: 3
+    provider:
+      prometheus:
+        address: http://prometheus:9090
+        query: |
+          sum(rate(container_cpu_usage_seconds_total{pod=~"{{args.service-name}}-.*"}[2m])) /
+          sum(kube_pod_container_resource_limits_cpu{pod=~"{{args.service-name}}-.*"})
+  
+  - name: memory-utilization
+    interval: 30s
+    count: 10
+    successCondition: result[0] <= {{args.memory-threshold}}
+    failureLimit: 3
+    provider:
+      prometheus:
+        address: http://prometheus:9090
+        query: |
+          sum(container_memory_working_set_bytes{pod=~"{{args.service-name}}-.*"}) /
+          sum(kube_pod_container_resource_limits_memory_bytes{pod=~"{{args.service-name}}-.*"})
