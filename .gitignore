@@ -60,6 +60,7 @@ coverage/
 **/patient-data/
 **/phi/
 **/clinical-records/
+test-data/protocols/*.pdf
 
 
 .pyenv

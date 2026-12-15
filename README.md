@@ -36,6 +36,7 @@ Key foundations:
 | 6 | Observability | Prometheus, Grafana, OpenSearch Dashboards, Data Prepper, Filebeat | `observability` | In Progress |
 | 7 | Platform Engineering | ArgoCD, GitHub Actions runners, Istio mesh, Kubernetes, Argo Rollouts, DAST/SAST tooling | `platform` | Planned |
 | 8 | Security Testing | Metasploit, active penetration testing harness | `security` | Planned |
+| 9 | AI Assistant | Clinical RAG API, on-demand ingest, pgvector, ClickHouse, Langfuse | `rag` | In Progress |
 
 > Levels 0-5 are production-ready today. Higher levels are tracked in the roadmap and will use the same hierarchical management model once delivered.
 
@@ -107,6 +108,13 @@ chmod +x pipeline-manager.sh
 - `--query-online-features [PATIENT]` – Fetch Redis feature payloads
 
 > Feature utilities require `--level 3` or higher. The script enforces the constraint automatically.
+
+### AI Assistant
+- Start Level 0 and the AI Assistant with `./pipeline-manager.sh --start --level 9` after filling the Level 9 entries from `.env.template` in `.env`.
+- Ingest clinical datasets and protocols with `./pipeline-manager.sh --rag-ingest --level 9`.
+- Ask a question with `curl -fsS http://localhost:8010/ask -H 'Content-Type: application/json' -d '{"question":"How many lab results are available?"}'`.
+- Open Langfuse at [http://localhost:3100](http://localhost:3100).
+- LiteLLM listens at [http://localhost:4010](http://localhost:4010) and the authenticated Clinical RAG MCP endpoint listens at [http://localhost:8011/mcp](http://localhost:8011/mcp).
 
 ### Example Workflows
 ```bash

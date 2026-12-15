@@ -1,0 +1,7 @@
+# Completed interventional clinical trials with uploaded Study Protocol PDFs on ClinicalTrials.gov
+protocols:
+  - NCT04368728  # BNT162b2 COVID-19 Vaccine Phase 1/2/3 (Pfizer/BioNTech)
+  - NCT04470427  # mRNA-1273 COVE Phase 3 (Moderna)
+  - NCT04280705  # ACTT-1 Remdesivir Phase 3 (NIAID)
+  - NCT03036124  # DAPA-HF Dapagliflozin in Chronic Heart Failure Phase 3 (AstraZeneca)
+  - NCT03057977  # EMPEROR-Reduced Empagliflozin in Chronic Heart Failure Phase 3 (Boehringer Ingelheim)
