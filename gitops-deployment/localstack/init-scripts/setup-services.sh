@@ -63,7 +63,7 @@ aws secretsmanager create-secret --name clinical-mlops-api-key --secret-string "
 
 # Create IAM roles and policies (simulated)
 echo "[INFO] Creating IAM roles..."
-aws iam create-role --role-name ClinicalMLOpsServiceRole --assume-role-policy-document file:///dev/stdin <<EOF
+aws iam create-role --role-name ClinicalMLOpsServiceRole --assume-role-policy-document file:///dev/stdin 2>/dev/null <<EOF || echo "Role already exists"
 {
   "Version": "2012-10-17",
   "Statement": [
@@ -76,7 +76,7 @@ aws iam create-role --role-name ClinicalMLOpsServiceRole --assume-role-policy-do
     }
   ]
 }
-EOF 2>/dev/null || echo "Role already exists"
+EOF
 
 aws iam put-role-policy --role-name ClinicalMLOpsServiceRole --policy-name ClinicalMLOpsAccess --policy-document file:///dev/stdin <<EOF
 {

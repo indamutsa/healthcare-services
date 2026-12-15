@@ -83,6 +83,9 @@ jobs:
             --constraint "https://raw.githubusercontent.com/apache/airflow/constraints-2.7.3/constraints-3.11.txt"
           pip install -r orchestration/airflow/requirements.txt
 
+      - name: Create the Airflow metadata database
+        run: airflow db migrate
+
       - name: Run DAG tests
         env:
           REQUIRE_AIRFLOW: '1'
@@ -237,4 +240,4 @@ jobs:
       - name: Run Maven tests
         if: steps.pom.outputs.present == 'true'
         working-directory: applications/${{ matrix.app }}
-        run: mvn -B -q test
+        run: mvn -B -q -Dmaven.wagon.http.retryHandler.count=5 -Daether.connector.http.retryHandler.count=5 test
