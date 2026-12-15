@@ -1,18 +1,12 @@
 # Documentation Index
 
-**Status:** Levels 0–7 done, Level 8 planned.
+**Status:** Levels 0–7 and 9 are implemented; Level 8 is planned.
 
 ## `docs/api/` — Service API and data generation notes
 - [clinical-gateway-api.md](api/clinical-gateway-api.md) — Maven dependency setup and run notes for `clinical-data-gateway`.
 - [data-generation.md](api/data-generation.md) — CLI argument reference for synthetic clinical data generation.
-- [lab-processor-api.md](api/lab-processor-api.md) — Lab results processor API notes (placeholder).
 
 ## `docs/architecture/` — System architecture documentation
-- [data_flow.md](architecture/data_flow.md) — Data flow documentation (placeholder).
-- [message-flows.md](architecture/message-flows.md) — Message flow documentation (placeholder).
-- [mlops_architecture.md](architecture/mlops_architecture.md) — MLOps architecture documentation (placeholder).
-- [model_lifecycle.md](architecture/model_lifecycle.md) — Model lifecycle documentation (placeholder).
-- [queue-design.md](architecture/queue-design.md) — Queue design documentation (placeholder).
 - [system-overview.md](architecture/system-overview.md) — Complete platform architecture, service access points, and compose reference.
 
 ## `docs/debug-ui/` — Web UI access and service inspection guides
@@ -20,12 +14,8 @@
 - [inspect-commands.md](debug-ui/inspect-commands.md) — Docker Compose inspection command reference.
 
 ## `docs/deployment/` — Container and component deployment references
-- [airflow_setup.md](deployment/airflow_setup.md) — Airflow setup guide (placeholder).
 - [docker-setup.md](deployment/docker-setup.md) — Docker container and image management cheat sheet.
 - [kafka.md](deployment/kafka.md) — Kafka topic, offset, and consumer verification checklist.
-- [kubeflow_setup.md](deployment/kubeflow_setup.md) — Kubeflow setup guide (placeholder).
-- [kubernetes-setup.md](deployment/kubernetes-setup.md) — Kubernetes setup guide (placeholder).
-- [mlflow_setup.md](deployment/mlflow_setup.md) — MLflow setup guide (placeholder).
 - [process.md](deployment/process.md) — Example command for running the Kafka producer container.
 
 ## `docs/manage-pipeline/` — Level-based pipeline management guides
@@ -49,9 +39,6 @@
 - [spark_setup_instructions.md](product-requirement/spark_setup_instructions.md) — Spark processor setup, job execution, and validation steps.
 
 ## `docs/runbooks/` — Operational runbooks
-- [handling_drift.md](runbooks/handling_drift.md) — Model drift response runbook (placeholder).
-- [incident_response.md](runbooks/incident_response.md) — Incident response runbook (placeholder).
-- [model_retraining.md](runbooks/model_retraining.md) — Model retraining runbook (placeholder).
 
 ## `docs/testing/` — Pipeline testing guides
 - [LEVEL0-4_TEST_GUIDE.md](testing/LEVEL0-4_TEST_GUIDE.md) — Sequential validation guide for Levels 0 through 4.
@@ -63,4 +50,3 @@
 - [common-issues.md](troubleshooting/common-issues.md) — Common pipeline issues and solutions.
 - [debug-examples.md](troubleshooting/debug-examples.md) — Usage examples for the `--debug-level` diagnostic flags.
 - [debug-system.md](troubleshooting/debug-system.md) — Guide to cascading debug levels in `pipeline-manager.sh`.
-- [performance-tuning.md](troubleshooting/performance-tuning.md) — Performance tuning guide (placeholder).
