@@ -115,7 +115,7 @@ docker-compose --profile serving up -d model-serving
 
 | Service | URL | Credentials | Purpose |
 |---------|-----|-------------|---------|
-| **MinIO Console** | http://localhost:9001 | minioadmin / minioadmin | Browse data lake |
+| **MinIO Console** | http://localhost:9001 | `<MINIO_ROOT_USER>` / `<MINIO_ROOT_PASSWORD>` (see `.env.template`) | Browse data lake |
 | **MLflow UI** | http://localhost:5000 | - | Track experiments |
 | **Spark Master** | http://localhost:8080 | - | Monitor Spark jobs |
 | **Spark Worker** | http://localhost:8081 | - | Worker metrics |
@@ -123,7 +123,7 @@ docker-compose --profile serving up -d model-serving
 | **Grafana** | http://localhost:3000 | admin / admin | View dashboards |
 | **Kibana** | http://localhost:5601 | - | Search logs |
 | **Elasticsearch** | http://localhost:9200 | - | REST API |
-| **Airflow** | http://localhost:8081 | admin / admin | DAG management |
+| **Airflow** | http://localhost:8085 | admin / admin | DAG management |
 | **Model Serving** | http://localhost:8000 | - | Predictions API |
 
 ---
@@ -272,8 +272,8 @@ NUM_PATIENTS=1000
 
 # MinIO (S3)
 S3_ENDPOINT=http://minio:9000
-S3_ACCESS_KEY=minioadmin
-S3_SECRET_KEY=minioadmin
+S3_ACCESS_KEY=<S3_ACCESS_KEY>
+S3_SECRET_KEY=<S3_SECRET_KEY>
 S3_BUCKET=clinical-mlops
 
 # MLflow
@@ -438,8 +438,8 @@ docker-compose exec spark-master spark-submit \
   --master spark://spark-master:7077 \
   --packages org.apache.hadoop:hadoop-aws:3.3.4 \
   --conf spark.hadoop.fs.s3a.endpoint=http://minio:9000 \
-  --conf spark.hadoop.fs.s3a.access.key=minioadmin \
-  --conf spark.hadoop.fs.s3a.secret.key=minioadmin \
+  --conf spark.hadoop.fs.s3a.access.key=<S3_ACCESS_KEY> \
+  --conf spark.hadoop.fs.s3a.secret.key=<S3_SECRET_KEY> \
   --conf spark.hadoop.fs.s3a.path.style.access=true \
   --conf spark.hadoop.fs.s3a.impl=org.apache.hadoop.fs.s3a.S3AFileSystem \
   /opt/bitnami/spark/jobs/bronze_to_silver.py

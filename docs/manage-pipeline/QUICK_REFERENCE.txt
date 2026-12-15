@@ -17,31 +17,30 @@
 ┌───────────────────────────────────────────────────────────────────┐
 │ START COMMANDS                                                    │
 ├───────────────────────────────────────────────────────────────────┤
-│  --start-level 0          Infrastructure only                     │
-│  --start-level 1          Infra + Data Ingestion                  │
-│  --start-level 2          Infra + Ingestion + Processing          │
-│  --start-level 3          Levels 0-3 (up to Features)             │
-│  --start-level 4          Levels 0-4 (includes MLflow!)           │
-│  --start-level 5          Infra + Observability                   │
-│  --start-full             All levels                              │
+│  --start --level 0        Infrastructure only                     │
+│  --start --level 1        Infra + Data Ingestion                  │
+│  --start --level 2        Infra + Ingestion + Processing          │
+│  --start --level 3        Levels 0-3 (up to Features)             │
+│  --start --level 4        Levels 0-4 (includes MLflow!)           │
+│  --start --level 5        Infra + Orchestration                   │
+│  --start --level 6        All levels                              │
 └───────────────────────────────────────────────────────────────────┘
 
 ┌───────────────────────────────────────────────────────────────────┐
 │ STOP COMMANDS                                                     │
 ├───────────────────────────────────────────────────────────────────┤
-│  --stop-level <N>         Stop level N (keep volumes)             │
-│  --stop-level-full <N>    Stop level N (remove volumes)           │
-│  --stop-full              Stop all (keep volumes)                 │
+│  --stop --level <N>       Stop level N                            │
+│  --stop --level 6         Stop all levels                         │
 └───────────────────────────────────────────────────────────────────┘
 
 ┌───────────────────────────────────────────────────────────────────┐
 │ OTHER COMMANDS                                                    │
 ├───────────────────────────────────────────────────────────────────┤
-│  --status                 Show what's running                     │
-│  --logs <N>               Follow logs for level N                 │
-│  --restart-level <N>      Restart level N                         │
-│  --clean-all              REMOVE EVERYTHING (nuclear!)            │
-│  --help                   Show full help                          │
+│  --summary --level 6            Show what's running               │
+│  --logs --level <N>             Follow logs for level N           │
+│  --restart-rebuild --level <N>  Rebuild and restart level N       │
+│  --clean --level 6              REMOVE EVERYTHING (nuclear!)      │
+│  --help                         Show full help                    │
 └───────────────────────────────────────────────────────────────────┘
 
 ┌───────────────────────────────────────────────────────────────────┐
@@ -53,10 +52,10 @@
 │  Redis UI             http://localhost:5540                       │
 │  Spark Master         http://localhost:8080  (Level 2)            │
 │  Model API            http://localhost:8000  (Level 4)            │
-│  Airflow              http://localhost:8081  (Level 5)            │
-│  Prometheus           http://localhost:9090  (Level 5)            │
-│  Grafana              http://localhost:3000  (Level 5)            │
-│  OpenSearch           http://localhost:5601  (Level 5)            │
+│  Airflow              http://localhost:8085  (Level 5)            │
+│  Prometheus           http://localhost:9090  (Level 6)            │
+│  Grafana              http://localhost:3000  (Level 6)            │
+│  OpenSearch           http://localhost:5601  (Level 6)            │
 └───────────────────────────────────────────────────────────────────┘
 
 ┌───────────────────────────────────────────────────────────────────┐
@@ -64,22 +63,22 @@
 ├───────────────────────────────────────────────────────────────────┤
 │                                                                   │
 │  Quick Test:                                                      │
-│    ./manage_pipeline.sh --start-level 0                           │
-│    ./manage_pipeline.sh --status                                  │
+│    ./pipeline-manager.sh --start --level 0                        │
+│    ./pipeline-manager.sh --summary --level 6                      │
 │                                                                   │
 │  Full Pipeline:                                                   │
-│    ./manage_pipeline.sh --start-full                              │
+│    ./pipeline-manager.sh --start --level 6                        │
 │                                                                   │
 │  Train Model:                                                     │
-│    ./manage_pipeline.sh --start-level 4                           │
+│    ./pipeline-manager.sh --start --level 4                        │
 │    # Access MLflow at http://localhost:5000                       │
 │                                                                   │
 │  Debug Specific Level:                                            │
-│    ./manage_pipeline.sh --logs 2                                  │
+│    ./pipeline-manager.sh --logs --level 2                         │
 │                                                                   │
 │  Clean Start:                                                     │
-│    ./manage_pipeline.sh --clean-all                               │
-│    ./manage_pipeline.sh --start-level 0                           │
+│    ./pipeline-manager.sh --clean --level 6                        │
+│    ./pipeline-manager.sh --start --level 0                        │
 │                                                                   │
 └───────────────────────────────────────────────────────────────────┘
 
@@ -87,8 +86,8 @@
 │ IMPORTANT NOTES                                                   │
 ├───────────────────────────────────────────────────────────────────┤
 │  ⚠️  MLflow is now in Level 4, not Level 0!                       │
-│  ⚠️  --stop-level keeps data, --stop-level-full removes it        │
-│  ⚠️  --clean-all is NUCLEAR - removes everything including images │
+│  ⚠️  --stop --level <N> stops level N services                    │
+│  ⚠️  --clean --level 6 is NUCLEAR - removes everything            │
 │  ✅  Dependencies auto-start when needed                          │
 │  ✅  Each level can be managed independently                      │
 └───────────────────────────────────────────────────────────────────┘
@@ -98,27 +97,27 @@
 ├───────────────────────────────────────────────────────────────────┤
 │                                                                   │
 │  Service won't start:                                             │
-│    1. Check status: ./manage_pipeline.sh --status                 │
-│    2. Check logs: ./manage_pipeline.sh --logs <level>             │
-│    3. Restart: ./manage_pipeline.sh --restart-level <level>       │
+│    1. Check status: ./pipeline-manager.sh --summary --level 6     │
+│    2. Check logs: ./pipeline-manager.sh --logs --level <level>    │
+│    3. Restart: ./pipeline-manager.sh --restart-rebuild --level <N>│
 │                                                                   │
 │  MLflow not running at Level 0:                                   │
 │    ✅ This is correct! MLflow is now in Level 4                   │
-│    Run: ./manage_pipeline.sh --start-level 4                      │
+│    Run: ./pipeline-manager.sh --start --level 4                   │
 │                                                                   │
 │  Out of disk space:                                               │
-│    ./manage_pipeline.sh --clean-all                               │
+│    ./pipeline-manager.sh --clean --level 6                        │
 │                                                                   │
 │  Need complete reset:                                             │
-│    ./manage_pipeline.sh --clean-all                               │
-│    ./manage_pipeline.sh --start-level 0                           │
+│    ./pipeline-manager.sh --clean --level 6                        │
+│    ./pipeline-manager.sh --start --level 0                        │
 │                                                                   │
 └───────────────────────────────────────────────────────────────────┘
 
 ┌───────────────────────────────────────────────────────────────────┐
 │ FILES PROVIDED                                                    │
 ├───────────────────────────────────────────────────────────────────┤
-│  manage_pipeline.sh                  Main management script       │
+│  pipeline-manager.sh                 Main management script       │
 │  LEVEL_BASED_MANAGEMENT_GUIDE.md     Comprehensive guide          │
 │  ARCHITECTURE_DIAGRAM.txt            Visual architecture          │
 │  docker-compose-level4-section.yml   MLflow config example        │
@@ -131,24 +130,24 @@
 ═══════════════════════════════════════════════════════════════════
 
 # Make script executable
-chmod +x manage_pipeline.sh
+chmod +x pipeline-manager.sh
 
 # Start infrastructure
-./manage_pipeline.sh --start-level 0
+./pipeline-manager.sh --start --level 0
 
 # Check what's running
-./manage_pipeline.sh --status
+./pipeline-manager.sh --summary --level 6
 
 # Start everything for ML work
-./manage_pipeline.sh --start-level 4
+./pipeline-manager.sh --start --level 4
 
 # View training logs
-./manage_pipeline.sh --logs 4
+./pipeline-manager.sh --logs --level 4
 
 # Stop and clean everything
-./manage_pipeline.sh --clean-all
+./pipeline-manager.sh --clean --level 6
 
 # Get help
-./manage_pipeline.sh --help
+./pipeline-manager.sh --help
 
 ═══════════════════════════════════════════════════════════════════

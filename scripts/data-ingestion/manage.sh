@@ -81,8 +81,8 @@ start_data_ingestion() {
     echo -e "  ${GREEN}✓ Level 1 started${NC}"
     echo ""
     echo "Next Steps:"
-    echo "  • View status:    ./manage_pipeline.sh --status"
-    echo "  • Follow logs:    ./manage_pipeline.sh --logs <level>"
+    echo "  • View status:    ./pipeline-manager.sh --summary --level 1"
+    echo "  • Follow logs:    ./pipeline-manager.sh --logs --level 1"
     echo "  • Check services: docker ps"
 }
 

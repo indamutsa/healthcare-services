@@ -228,7 +228,7 @@ All enhancements have been validated:
 
 ```bash
 # Run comprehensive validation
-docker run --rm clinical-trials-service-ml-training python test_setup.py
+docker run --rm clinical-trials-service-ml-training python scripts/test_setup.py
 
 # Test enhanced MLflow methods
 docker run --rm clinical-trials-service-ml-training python -c "
@@ -299,7 +299,7 @@ from training.mlflow_logger import MLflowLogger
 3. `training/pipeline.py` - Integration updates
    - Data quality warning logging
 
-4. `test_setup.py` - Validation script created
+4. `applications/ml-training/scripts/test_setup.py` - Validation script created
 
 ---
 

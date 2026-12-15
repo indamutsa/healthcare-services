@@ -19,8 +19,8 @@ def create_spark_session(app_name: str = "ClinicalMLOps") -> SparkSession:
     """
     # Get configuration from environment
     s3_endpoint = os.getenv("S3_ENDPOINT", "http://minio:9000")
-    s3_access_key = os.getenv("S3_ACCESS_KEY", "minioadmin")
-    s3_secret_key = os.getenv("S3_SECRET_KEY", "minioadmin")
+    s3_access_key = os.getenv("S3_ACCESS_KEY") or os.getenv("MINIO_ACCESS_KEY") or ""
+    s3_secret_key = os.getenv("S3_SECRET_KEY") or os.getenv("MINIO_SECRET_KEY") or ""
     
     builder = SparkSession.builder \
         .appName(app_name) \

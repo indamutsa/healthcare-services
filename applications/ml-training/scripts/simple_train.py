@@ -2,9 +2,16 @@
 Simple training script without MLflow registration.
 """
 
-import yaml
-import pickle
 import os
+import pickle
+import sys
+from pathlib import Path
+
+ROOT_DIR = Path(__file__).resolve().parent.parent
+if str(ROOT_DIR) not in sys.path:
+    sys.path.insert(0, str(ROOT_DIR))
+
+from utils.config_loader import load_config
 from utils.data_loader import FeatureStoreLoader
 from models.preprocessor import DataPreprocessor
 from sklearn.linear_model import LogisticRegression
@@ -16,9 +23,8 @@ from sklearn.metrics import roc_auc_score
 def main():
     """Run simple training pipeline."""
     # Load configuration
-    config_path = "configs/model_config.yaml"
-    with open(config_path, 'r') as f:
-        config = yaml.safe_load(f)
+    config_path = str(ROOT_DIR / "configs" / "model_config.yaml")
+    config = load_config(config_path)
     
     print("Loading data...")
     loader = FeatureStoreLoader(config)

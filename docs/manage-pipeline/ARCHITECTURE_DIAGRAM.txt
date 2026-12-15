@@ -80,26 +80,26 @@
 ═══════════════════════════════════════════════════════════════════════
 
 START COMMANDS:
-  ./manage_pipeline.sh --start-level 0    → Start infrastructure only
-  ./manage_pipeline.sh --start-level 1    → Start levels 0 + 1
-  ./manage_pipeline.sh --start-level 2    → Start levels 0 + 1 + 2
-  ./manage_pipeline.sh --start-level 3    → Start levels 0 + 1 + 2 + 3
-  ./manage_pipeline.sh --start-level 4    → Start levels 0 + 1 + 2 + 3 + 4 (with MLflow!)
-  ./manage_pipeline.sh --start-level 5    → Start levels 0 + 5
-  ./manage_pipeline.sh --start-full       → Start all levels
+  ./pipeline-manager.sh --start --level 0    → Start infrastructure only
+  ./pipeline-manager.sh --start --level 1    → Start levels 0 + 1
+  ./pipeline-manager.sh --start --level 2    → Start levels 0 + 1 + 2
+  ./pipeline-manager.sh --start --level 3    → Start levels 0 + 1 + 2 + 3
+  ./pipeline-manager.sh --start --level 4    → Start levels 0 + 1 + 2 + 3 + 4 (with MLflow!)
+  ./pipeline-manager.sh --start --level 5    → Start levels 0 + 5
+  ./pipeline-manager.sh --start --level 6    → Start all levels
 
 STOP COMMANDS:
-  ./manage_pipeline.sh --stop-level 2      → Stop level 2 (keeps volumes)
-  ./manage_pipeline.sh --stop-level-full 3 → Stop level 3 (removes volumes)
-  ./manage_pipeline.sh --stop-full         → Stop all (keeps volumes)
+  ./pipeline-manager.sh --stop --level 2     → Stop level 2
+  ./pipeline-manager.sh --stop --level 3     → Stop level 3
+  ./pipeline-manager.sh --stop --level 6     → Stop all
 
 CLEAN COMMAND:
-  ./manage_pipeline.sh --clean-all         → REMOVE EVERYTHING (nuclear!)
+  ./pipeline-manager.sh --clean --level 6    → REMOVE EVERYTHING (nuclear!)
 
 OTHER COMMANDS:
-  ./manage_pipeline.sh --status            → Show what's running
-  ./manage_pipeline.sh --logs 2            → Follow logs for level 2
-  ./manage_pipeline.sh --restart-level 3   → Restart level 3
+  ./pipeline-manager.sh --summary --level 6  → Show what's running
+  ./pipeline-manager.sh --logs --level 2     → Follow logs for level 2
+  ./pipeline-manager.sh --restart-rebuild --level 3 → Restart level 3
 
 
 ═══════════════════════════════════════════════════════════════════════
@@ -108,17 +108,17 @@ OTHER COMMANDS:
 
 BEFORE (OLD):
   Level 0: Infrastructure + MLflow Server ❌
-  ./manage_pipeline.sh --start-level 0
+  ./pipeline-manager.sh --start --level 0
   → MLflow starts immediately
 
 AFTER (NEW):
   Level 0: Infrastructure only (no MLflow) ✅
   Level 4: ML Pipeline + MLflow Server ✅
   
-  ./manage_pipeline.sh --start-level 0
+  ./pipeline-manager.sh --start --level 0
   → MLflow does NOT start
   
-  ./manage_pipeline.sh --start-level 4
+  ./pipeline-manager.sh --start --level 4
   → MLflow starts with ML training and serving
 
 
@@ -127,10 +127,10 @@ AFTER (NEW):
 ═══════════════════════════════════════════════════════════════════════
 
 1. Start infrastructure:
-   $ ./manage_pipeline.sh --start-level 0
+   $ ./pipeline-manager.sh --start --level 0
    
 2. Check status (MLflow should NOT be running):
-   $ ./manage_pipeline.sh --status
+   $ ./pipeline-manager.sh --summary --level 6
    Level 0: Infrastructure
      ✓ minio
      ✓ postgres-mlflow
@@ -139,19 +139,19 @@ AFTER (NEW):
      ✗ mlflow-server  ← NOT RUNNING
 
 3. Start data ingestion:
-   $ ./manage_pipeline.sh --start-level 1
+   $ ./pipeline-manager.sh --start --level 1
    
 4. Start data processing:
-   $ ./manage_pipeline.sh --start-level 2
+   $ ./pipeline-manager.sh --start --level 2
    
 5. Start feature engineering:
-   $ ./manage_pipeline.sh --start-level 3
+   $ ./pipeline-manager.sh --start --level 3
    
 6. Start ML pipeline (now MLflow starts):
-   $ ./manage_pipeline.sh --start-level 4
+   $ ./pipeline-manager.sh --start --level 4
    
 7. Check status (MLflow should be running now):
-   $ ./manage_pipeline.sh --status
+   $ ./pipeline-manager.sh --summary --level 6
    Level 4: ML Pipeline
      ✓ mlflow-server  ← NOW RUNNING
      ✓ ml-training
@@ -161,7 +161,7 @@ AFTER (NEW):
    → http://localhost:5000
 
 9. When done testing, clean everything:
-   $ ./manage_pipeline.sh --clean-all
+   $ ./pipeline-manager.sh --clean --level 6
    (Type 'yes' to confirm)
 
 
@@ -169,22 +169,12 @@ AFTER (NEW):
                      VOLUME PERSISTENCE BEHAVIOR
 ═══════════════════════════════════════════════════════════════════════
 
-STOP (keeps data):
-  $ ./manage_pipeline.sh --stop-level 2
-  → Removes containers
-  → KEEPS volumes
-  → Data persists
-  → Fast restart
-
-STOP FULL (removes data):
-  $ ./manage_pipeline.sh --stop-level-full 2
-  → Removes containers
-  → REMOVES volumes
-  → Data is LOST
-  → Clean slate
+STOP LEVEL:
+  $ ./pipeline-manager.sh --stop --level 2
+  → Stops and removes level 2 containers
 
 CLEAN ALL (nuclear):
-  $ ./manage_pipeline.sh --clean-all
+  $ ./pipeline-manager.sh --clean --level 6
   → Removes containers
   → Removes volumes
   → Removes networks
@@ -203,13 +193,13 @@ Solution: Check docker-compose.yml - mlflow-server must have:
 
 Problem: Services won't start
 Solution: Check dependencies are running
-          $ ./manage_pipeline.sh --status
+          $ ./pipeline-manager.sh --summary --level 6
 
 Problem: Need to reset everything
-Solution: $ ./manage_pipeline.sh --clean-all
-          $ ./manage_pipeline.sh --start-level 0
+Solution: $ ./pipeline-manager.sh --clean --level 6
+          $ ./pipeline-manager.sh --start --level 0
 
 Problem: Disk space issues
-Solution: $ ./manage_pipeline.sh --clean-all
+Solution: $ ./pipeline-manager.sh --clean --level 6
           (Removes all images and volumes)
 ```
