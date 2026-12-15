@@ -32,6 +32,14 @@ source "${SCRIPT_DIR}/scripts/orchestration/health-checks.sh"
 source "${SCRIPT_DIR}/scripts/observability/manage.sh"
 source "${SCRIPT_DIR}/scripts/observability/metrics-setup.sh"
 source "${SCRIPT_DIR}/scripts/observability/health-checks.sh"
+source "${SCRIPT_DIR}/scripts/ai-assistant/manage.sh"
+source "${SCRIPT_DIR}/scripts/ai-assistant/health-checks.sh"
+
+LEVEL_SERVICES[9]="clinical-db clickhouse langfuse-worker langfuse-web litellm clinical-rag-mcp clinical-rag"
+LEVEL_SERVICE_NAMES[9]="${LEVEL_SERVICES[9]}"
+LEVEL_PROFILES[9]="rag"
+LEVEL_NAMES[9]="AI Assistant"
+LEVEL_DEPENDENCIES[9]="0"
 
 # Source debug commands module
 source "${SCRIPT_DIR}/scripts/debug-monitoring/debug-final.sh"
@@ -58,6 +66,7 @@ QUERY_OFFLINE_DATE=""
 RUN_QUERY_ONLINE=false
 QUERY_ONLINE_PATIENT=""
 RUN_TRAINING=false
+RUN_RAG_INGEST=false
 DEBUG_LEVEL=-1  # Default to no debug
 
 # Show usage
@@ -76,7 +85,7 @@ ${GREEN}Management Commands (Mutually Exclusive):${NC}
   --clean               Full cleanup with cascading to dependencies (interactive confirmation)
 
 ${GREEN}Level Selection:${NC}
-  --level <N>           Target level (0-${ACTIVE_MAX_LEVEL})
+  --level <N>           Target level (0-${ACTIVE_MAX_LEVEL}, 9)
                          0 = Infrastructure
                          1 = Data Ingestion
                          2 = Data Processing
@@ -84,8 +93,7 @@ ${GREEN}Level Selection:${NC}
                          4 = ML Pipeline
                          5 = Orchestration (Airflow)
                          6 = Observability/Monitoring
-
-${YELLOW}Supported Levels:${NC} Management commands currently enabled for levels 0-5
+                         9 = AI Assistant
 
 ${GREEN}Information Commands (Can be combined):${NC}
   -h, --health-check    Run health checks
@@ -101,10 +109,13 @@ ${GREEN}Feature Engineering Utilities (--level 3 only):${NC}
   --inspect-feature-volume [NAME]  Inspect the feature store Docker volume
   --monitor-feature-pipeline [DATE]  Run end-to-end feature pipeline monitor
   --query-offline-features [DATE]  Explore offline feature Parquet data
-  --query-online-features [PATIENT] Inspect a patient's online features from Redis
+  --query-online-features [PATIENT] Inspect online features for a patient in Redis
 
 ${GREEN}ML Pipeline Utilities (--level 4 only):${NC}
   --run-training                   Trigger an on-demand ML training job (Docker Compose run)
+
+${GREEN}AI Assistant Utility (--level 9 only):${NC}
+  --rag-ingest                     Run the one-shot clinical RAG ingest job
 
 ${GREEN}Level-Specific Commands:${NC}
   Level 0 - Infrastructure
@@ -144,6 +155,11 @@ ${GREEN}Level-Specific Commands:${NC}
     $0 --stop --level 5              Cascade stop for Airflow and dependencies
     $0 --debug-level 0 --level 5     Run basic system status debug
 
+  Level 9 - AI Assistant
+    $0 --start --level 9             Start Level 0 and the AI Assistant services
+    $0 --rag-ingest --level 9        Load clinical tables and build the retrieval index
+    $0 --stop --level 9              Stop the AI Assistant services and keep their volumes
+
 ${YELLOW}Command Rules:${NC}
   • Only ONE management command per execution
   • Information commands can be combined with management commands (except --clean)
@@ -160,6 +176,7 @@ ${CYAN}Available Levels:${NC}
   Level 6: Prometheus, Grafana, OpenSearch
   Level 7: ArgoCD, Github Actions, Istio Mesh, Kubernetes, Argo rollouts, DAST, SAST (blue and green deployments)
   LEVEL 8: Penetration testing - metasploit and other tools... we leave in vulnerabilities to help us testing
+  Level 9: Clinical RAG, pgvector, ClickHouse, Langfuse
 
 ${YELLOW}Note:${NC} Starting a level automatically starts its dependencies
 
@@ -291,6 +308,10 @@ parse_arguments() {
                 RUN_TRAINING=true
                 shift
                 ;;
+            --rag-ingest)
+                RUN_RAG_INGEST=true
+                shift
+                ;;
             --debug-level)
                 if [ -z "$2" ]; then
                     log_error "Please specify a debug level (0-5)"
@@ -304,17 +325,14 @@ parse_arguments() {
                 shift 2
                 ;;
             --level)
-                if [ -z "$2" ]; then
-                    log_error "Please specify a level (0-${ACTIVE_MAX_LEVEL})"
+                if [ -z "${2:-}" ]; then
+                    log_error "Please specify a level (0-${ACTIVE_MAX_LEVEL}, 9)"
                     exit 1
                 fi
                 TARGET_LEVEL=$2
-                if ! [[ "$TARGET_LEVEL" =~ ^[0-9]+$ ]]; then
-                    log_error "Invalid level. Must be a number between 0 and ${ACTIVE_MAX_LEVEL}"
-                    exit 1
-                fi
-                if [ "$TARGET_LEVEL" -lt 0 ] || [ "$TARGET_LEVEL" -gt "$ACTIVE_MAX_LEVEL" ]; then
-                    log_error "Invalid level. Must be 0-${ACTIVE_MAX_LEVEL} (currently supporting Levels 0-${ACTIVE_MAX_LEVEL})"
+                if ! [[ "$TARGET_LEVEL" =~ ^[0-9]$ ]] ||
+                    { [ "$TARGET_LEVEL" -gt "$ACTIVE_MAX_LEVEL" ] && [ "$TARGET_LEVEL" -ne 9 ]; }; then
+                    log_error "Invalid level. Must be 0-${ACTIVE_MAX_LEVEL} or 9"
                     exit 1
                 fi
                 shift 2
@@ -378,6 +396,22 @@ parse_arguments() {
         log_error "ML pipeline training utility requires --level 4"
         exit 1
     fi
+
+    if [ "$has_clean" = true ] && [ "$TARGET_LEVEL" -eq 9 ]; then
+        log_error "Use --stop --level 9 to stop the AI Assistant and keep its volumes"
+        exit 1
+    fi
+
+    if [ "$RUN_RAG_INGEST" = true ]; then
+        if [ "$TARGET_LEVEL" -ne 9 ]; then
+            log_error "Clinical RAG ingest requires --level 9"
+            exit 1
+        fi
+        if [ "$has_stop" = true ]; then
+            log_error "--rag-ingest cannot be combined with --stop"
+            exit 1
+        fi
+    fi
 }
 
 # --- Level Utilities ---
@@ -427,6 +461,7 @@ run_summary_for_level() {
         3) show_feature_engineering_status ;;
         4) show_ml_pipeline_status ;;
         5) show_orchestration_status ;;
+        9) show_ai_assistant_status ;;
         *)
             log_warning "Summary not implemented for level $level yet"
             ;;
@@ -442,6 +477,7 @@ run_health_checks_for_level() {
         3) run_feature_engineering_health_checks ;;
         4) run_ml_pipeline_health_checks ;;
         5) run_orchestration_health_checks ;;
+        9) run_ai_assistant_health_checks ;;
         *)
             log_warning "Health checks not implemented for level $level yet"
             ;;
@@ -493,6 +529,11 @@ run_visualization_for_level() {
             echo ""
             show_observability_urls
             ;;
+        9)
+            show_ai_assistant_status
+            echo ""
+            show_ai_assistant_urls
+            ;;
         *)
             log_warning "Visualization not implemented for level $level yet"
             ;;
@@ -508,6 +549,7 @@ run_service_urls_for_level() {
         3) show_feature_engineering_urls ;;
         4) show_ml_pipeline_urls ;;
         5) show_orchestration_urls ;;
+        9) show_ai_assistant_urls ;;
         *)
             log_warning "Service URLs not available for level $level yet"
             ;;
@@ -527,7 +569,7 @@ main() {
     fi
     
     # Default to summary if no action or info command
-    if [ -z "$ACTION" ] && [ "$SHOW_HEALTH" = false ] && [ "$SHOW_LOGS" = false ] && [ "$SHOW_SUMMARY" = false ] && [ "$SHOW_OPEN" = false ] && [ "$VISUALIZE" = false ] && [ "$DEBUG_LEVEL" -eq -1 ]; then
+    if [ -z "$ACTION" ] && [ "$SHOW_HEALTH" = false ] && [ "$SHOW_LOGS" = false ] && [ "$SHOW_SUMMARY" = false ] && [ "$SHOW_OPEN" = false ] && [ "$VISUALIZE" = false ] && [ "$DEBUG_LEVEL" -eq -1 ] && [ "$RUN_RAG_INGEST" = false ]; then
         SHOW_SUMMARY=true
     fi
     
@@ -565,14 +607,18 @@ main() {
                      6)
                         start_observability false
                         ;;
+                    9)
+                        start_ai_assistant
+                        ;;
                 esac
             done
             ;;
         stop)
             # Get all levels to stop (target level + dependencies for cascading levels)
             local stop_levels=()
-            if [ "$TARGET_LEVEL" -eq 0 ] || [ "$TARGET_LEVEL" -eq 1 ] || [ "$TARGET_LEVEL" -eq 3 ] || [ "$TARGET_LEVEL" -eq 6 ]; then
-                # Levels 0, 1, 3, 6: stop only the target level (no cascading)
+            if [ "$TARGET_LEVEL" -eq 0 ] || [ "$TARGET_LEVEL" -eq 1 ] || [ "$TARGET_LEVEL" -eq 3 ] ||
+                [ "$TARGET_LEVEL" -eq 6 ] || [ "$TARGET_LEVEL" -eq 9 ]; then
+                # Stop only the target level
                 stop_levels=("$TARGET_LEVEL")
             else
                 # Levels 2, 4, 5: cascade stop to dependencies
@@ -607,6 +653,9 @@ main() {
                      6)
                         stop_observability true false  # Remove containers AND volumes, no cascade
                         ;;
+                    9)
+                        stop_ai_assistant
+                        ;;
                 esac
             done
             ;;
@@ -632,6 +681,9 @@ main() {
                     ;;
                  6)
                     rebuild_observability
+                    ;;
+                9)
+                    rebuild_ai_assistant
                     ;;
             esac
             ;;
@@ -849,6 +901,10 @@ main() {
         run_ml_training_job
         fi
 
+        if [ "$RUN_RAG_INGEST" = true ]; then
+            run_rag_ingest
+        fi
+
         if [ "$SHOW_LOGS" = true ]; then
         echo ""
         local log_levels=()
@@ -864,7 +920,11 @@ main() {
             log_warning "No services available for level(s): ${log_levels[*]}"
         else
             log_info "Following logs for Levels ${log_levels[*]}..."
-            docker compose logs -f "${services[@]}"
+            local -a compose_args=()
+            if [ "$TARGET_LEVEL" -eq 9 ]; then
+                compose_args+=(--profile "${LEVEL_PROFILES[9]}")
+            fi
+            docker compose "${compose_args[@]}" logs -f "${services[@]}"
         fi
         fi
 

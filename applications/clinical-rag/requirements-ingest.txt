@@ -1,0 +1,29 @@
+# Settings & config
+pydantic==2.10.6
+pydantic-settings==2.7.1
+PyYAML==6.0.2
+
+# MinIO / S3 & Parquet
+boto3==1.35.99
+botocore==1.35.99
+pyarrow==18.1.0
+
+# PostgreSQL & pgvector
+psycopg[binary]==3.2.4
+psycopg2-binary==2.9.10
+asyncpg==0.30.0
+pgvector==0.3.6
+SQLAlchemy==2.0.37
+
+# ClinicalTrials.gov HTTP client
+requests==2.32.3
+urllib3==2.2.3
+
+# PDF parsing & vector indexing (CPU-only torch/torchvision installed in Dockerfile.ingest first)
+docling==2.15.1
+llama-index-core==0.12.14
+llama-index-embeddings-huggingface==0.5.1
+llama-index-vector-stores-postgres==0.4.2
+sentence-transformers==3.3.1
+transformers==4.47.1
+huggingface-hub==0.27.1

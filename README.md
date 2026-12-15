@@ -2,16 +2,26 @@
 
 [![CI](https://github.com/indamutsa/healthcare-services/actions/workflows/ci.yml/badge.svg)](https://github.com/indamutsa/healthcare-services/actions/workflows/ci.yml)
 
-Level-based clinical trials MLOps platform covering ingestion, Spark ETL, dual feature stores, MLflow training/serving, Airflow orchestration, observability, and GitOps deployment.
-The ML pipeline trains a binary classifier to predict `adverse_event_24h` (whether a patient will experience an adverse event in the next 24 hours).
-All pipelines and models run on synthetic clinical trial data (`applications/ml-training/configs/model_config.yaml`), designed with HIPAA-style practices (anonymised IDs, audit logging); synthetic data only.
+An end-to-end MLOps platform for clinical trial data. It ingests patient events from trial sites, processes them into a layered data lake, builds patient features, trains and serves a model that predicts adverse events, and provides an assistant that answers questions about the trial data and protocols.
 
-**Architecture:** Start with [`docs/architecture/system-overview.md`](docs/architecture/system-overview.md) (primary architecture doc); additional design placeholders live at [`docs/architecture/data_flow.md`](docs/architecture/data_flow.md), [`docs/architecture/message-flows.md`](docs/architecture/message-flows.md), [`docs/architecture/mlops_architecture.md`](docs/architecture/mlops_architecture.md), [`docs/architecture/model_lifecycle.md`](docs/architecture/model_lifecycle.md), and [`docs/architecture/queue-design.md`](docs/architecture/queue-design.md).
+The model predicts `adverse_event_24h`: whether a patient will have an adverse event within the next 24 hours. All data is synthetic. The design follows HIPAA-style practices such as anonymised patient IDs and audit logging.
 
-**Status:** Levels 0–7 done, Level 8 planned.
+The platform is split into levels. Each level is a Docker Compose profile that depends on the levels below it, and `pipeline-manager.sh` starts, checks and stops them.
+
+| Capability | Level | Main components |
+| ---------- | ----- | --------------- |
+| Ingest patient events | 1 | Clinical Data Gateway, IBM MQ, Kafka |
+| Clean and store data | 2 | Spark, MinIO (Bronze, Silver, Gold) |
+| Build patient features | 3 | PySpark, MinIO offline store, Redis online store |
+| Train and serve the model | 4 | MLflow, FastAPI model serving |
+| Schedule jobs | 5 | Airflow |
+| Monitor the platform | 6 | Prometheus, Grafana, OpenSearch |
+| Deploy to Kubernetes | 7 | ArgoCD, Istio, Argo Rollouts |
+| Answer questions about trials | 9 | LangGraph agent, pgvector, LiteLLM, Langfuse, MCP |
+
+**Status:** Levels 0–7 and 9 are implemented; Level 8 (security testing) is planned. The full architecture is described in [`docs/architecture/system-overview.md`](docs/architecture/system-overview.md).
 
 ## Table of Contents
-- [Platform Overview](#platform-overview)
 - [Level-Based Architecture](#level-based-architecture)
 - [Models](#models)
 - [Data Flow](#data-flow)
@@ -22,15 +32,6 @@ All pipelines and models run on synthetic clinical trial data (`applications/ml-
 - [Developer Toolkit](#developer-toolkit)
 - [Roadmap](#roadmap)
 - [Contributing](#contributing)
-
-## Platform Overview
-The platform orchestrates synthetic clinical trial data through modular Docker Compose profiles and Kubernetes/GitOps manifests. Levels build on each other—starting a higher level automatically includes all dependencies below it so you can iterate on a single capability without hand-managing the entire stack.
-
-Key foundations:
-- Container-native workflow with Docker Compose profiles (`docker-compose.yml`)
-- Hierarchical orchestration via `pipeline-manager.sh`
-- Consistent data lifecycle across Bronze, Silver, Gold, offline/online feature, and prediction layers
-- GitOps manifests, Kustomize overlays, Istio, and Argo Rollouts under `gitops-deployment/`
 
 ## Level-Based Architecture
 
@@ -45,8 +46,7 @@ Key foundations:
 | 6 | Observability | Prometheus, Grafana, Monitoring Service (FastAPI), OpenSearch, OpenSearch Dashboards, Data Prepper, Filebeat, exporters | `observability` | Done |
 | 7 | Platform Engineering | Kubernetes manifests, ArgoCD, Istio mesh, Argo Rollouts, Kustomize overlays (`gitops-deployment/`) | *(Kubernetes/GitOps)* | Done |
 | 8 | Security Testing | Active penetration testing and security harness | — | Planned |
-
-> Levels 0–7 are done; Level 8 is planned.
+| 9 | AI Assistant | Clinical RAG + text-to-SQL agent (LangGraph), pgvector, LiteLLM, Langfuse, MCP server | `rag` | Done |
 
 ## Models
 Configured in [`applications/ml-training/configs/model_config.yaml`](applications/ml-training/configs/model_config.yaml) for binary classification on `adverse_event_24h` (registered in MLflow as `adverse-event-predictor`):
@@ -57,12 +57,48 @@ Configured in [`applications/ml-training/configs/model_config.yaml`](application
 - **Soft-Voting Ensemble** (combines the trained models with soft voting)
 
 ## Data Flow
-1. **Clinical Site Intake** – Clinical Data Gateway receives validated payloads and pushes messages into IBM MQ; synthetic Kafka producers stream vitals, labs, medications, and adverse events.
-2. **Streaming Ingestion (Level 1)** – Kafka consumers persist raw events into MinIO Bronze storage.
-3. **Processing (Level 2)** – Spark streaming and batch jobs cleanse, deduplicate, standardise, and publish Silver and Gold Parquet datasets.
-4. **Feature Engineering (Level 3)** – PySpark pipelines generate temporal, clinical, and contextual features into MinIO (offline Parquet) and Redis (online hashes).
-5. **ML Pipeline (Level 4)** – Training jobs load offline feature partitions, train the five configured models, log experiments to MLflow, and register `adverse-event-predictor`. Model Serving exposes `/v1/predict` with Redis-backed caching.
-6. **Orchestration, Observability & Platform (Levels 5–7)** – Airflow schedules pipeline DAGs, Prometheus/Grafana/OpenSearch monitor metrics and logs, and `gitops-deployment/` provides Kubernetes, ArgoCD, Istio, and Argo Rollouts manifests.
+
+```mermaid
+flowchart LR
+    subgraph L1["Level 1 · Ingestion"]
+        SITE[Trial sites] --> GW[Clinical Data Gateway] --> MQ[IBM MQ]
+        PROD[Kafka producers] --> K[Kafka]
+        MQ --> K
+    end
+    K --> BRONZE[(MinIO Bronze<br/>raw events)]
+    subgraph L2["Level 2 · Processing"]
+        BRONZE --> SPARK[Spark streaming + batch] --> SILVER[(Silver / Gold<br/>Parquet)]
+    end
+    subgraph L3["Level 3 · Features"]
+        SILVER --> FE[Feature engineering]
+        FE --> OFF[(Offline store<br/>MinIO)]
+        FE --> ON[(Online store<br/>Redis)]
+    end
+    subgraph L4["Level 4 · ML"]
+        OFF --> TRAIN[Training] --> MLF[MLflow registry]
+        MLF --> SERVE[Model serving<br/>/v1/predict]
+        ON --> SERVE
+    end
+    subgraph L9["Level 9 · AI Assistant"]
+        SILVER --> ING[Ingest]
+        PDF[Trial protocol PDFs<br/>ClinicalTrials.gov] --> ING
+        ING --> PG[(Postgres + pgvector<br/>trial tables + doc chunks)]
+        PG --> AGENT[LangGraph agent<br/>SQL + RAG] --> ASK["/ask API · MCP server"]
+        AGENT --> LLM[LiteLLM → Claude]
+    end
+    AF[Airflow · Level 5] -. schedules .-> SPARK & FE & TRAIN
+    OBS[Prometheus · Grafana · OpenSearch · Langfuse<br/>Levels 6 + 9] -. watches .-> SERVE & AGENT
+```
+
+| Step | Level | What happens |
+| ---- | ----- | ------------ |
+| Intake | 1 | The Clinical Data Gateway validates site payloads and publishes them to IBM MQ. Kafka producers stream vitals, lab results, medications and adverse events. |
+| Raw storage | 1 | Kafka consumers write raw events unchanged to the MinIO Bronze layer. |
+| Processing | 2 | Spark streaming and batch jobs clean, deduplicate and standardise the events into Silver and Gold Parquet datasets. |
+| Features | 3 | PySpark jobs compute temporal and clinical features per patient and write them to MinIO (for training) and Redis (for low-latency serving). |
+| Training and serving | 4 | Training jobs read the offline features, train the configured models, log runs to MLflow and register `adverse-event-predictor`. The serving API answers `/v1/predict` using the registered model and Redis features. |
+| Operations | 5–7 | Airflow schedules the processing, feature and training jobs. Prometheus, Grafana and OpenSearch collect metrics and logs. `gitops-deployment/` holds the Kubernetes, ArgoCD, Istio and Argo Rollouts manifests. |
+| Assistant | 9 | An ingest job copies the Silver tables into Postgres and converts public trial protocol PDFs into searchable text chunks in pgvector. For each question, a LangGraph agent queries the tables with read-only SQL, searches the protocols, or does both, and returns an answer with its sources. Model calls go through LiteLLM, runs are traced and scored in Langfuse, and the same tools are available to external clients through an MCP server. |
 
 ## Getting Started
 
@@ -112,7 +148,7 @@ chmod +x pipeline-manager.sh
 - `--debug-level N` – Run cascading debug checks (`0`–`6`)
 
 ### Level Selection
-- `--level <0-6>` – Target level (includes all lower dependencies; `0`=Infrastructure, `1`=Data Ingestion, `2`=Data Processing, `3`=Feature Engineering, `4`=ML Pipeline, `5`=Orchestration, `6`=Observability)
+- `--level <0-6|9>` – Target level, including its dependencies: `0` Infrastructure, `1` Data Ingestion, `2` Data Processing, `3` Feature Engineering, `4` ML Pipeline, `5` Orchestration, `6` Observability, `9` AI Assistant
 
 ### Level 3 Feature Store & Level 4 Training Utilities
 - `--compare-stores [DATE]` – Offline vs online feature parity (`--level 3`)
@@ -121,6 +157,18 @@ chmod +x pipeline-manager.sh
 - `--query-offline-features [DATE]` – Inspect Parquet partitions (`--level 3`)
 - `--query-online-features [PATIENT]` – Fetch Redis feature payloads (`--level 3`)
 - `--run-training` – Trigger an on-demand ML training job (`--level 4`)
+
+### AI Assistant (Level 9)
+Fill in the Level 9 entries of `.env` (see `.env.template`), then:
+```bash
+./pipeline-manager.sh --start --level 9
+./pipeline-manager.sh --rag-ingest --level 9
+
+curl -fsS http://localhost:8010/ask \
+  -H 'Content-Type: application/json' \
+  -d '{"question": "How many lab results are available?"}'
+```
+See [`applications/clinical-rag/README.md`](applications/clinical-rag/README.md) for the agent design and MCP usage.
 
 ### Example Workflows
 ```bash
@@ -161,27 +209,18 @@ chmod +x pipeline-manager.sh
 | Prometheus | http://localhost:9090 | 6 | Metrics scraping and alert rules |
 | Grafana | http://localhost:3000 | 6 | Platform and ML dashboards |
 | OpenSearch Dashboards | http://localhost:5601 | 6 | Log search and analytics |
+| Clinical RAG API | http://localhost:8010 | 9 | `/ask`, `/health`, `/metrics` |
+| Clinical RAG MCP | http://localhost:8011/mcp | 9 | MCP endpoint, bearer token required |
+| LiteLLM Gateway | http://localhost:4010 | 9 | Model routing, fallback and spend limits |
+| Langfuse | http://localhost:3100 | 9 | Agent traces and evaluation scores |
 
 ## Running Tests
 
 ### Python Unit Tests
-Runs locally with `pytest` and `pyyaml` (no Docker stack required):
+Run without the Docker stack (requires `pytest` and `pyyaml`):
 ```bash
 pytest tests/unit -v
 ```
-`tests/unit/test_config_loader.py` verifies `${VAR}` environment expansion and `model_config.yaml` validation; `test_features.py`, `test_model.py`, and `test_preprocessing.py` are empty placeholder files.
-
-### Python Integration Tests
-```bash
-pytest tests/integration -v
-```
-Placeholder files (`test_kafka_spark.py`, `test_mlflow_integration.py`, `test_pipeline.py`) intended for tests against the running Docker Compose stack.
-
-### Python End-to-End Tests
-```bash
-pytest tests/e2e -v
-```
-Placeholder files (`test_serving_api.py`, `test_training_pipeline.py`) intended for end-to-end Level 0–4 pipeline and serving API tests.
 
 ### Airflow DAG & Java Service Tests
 ```bash
@@ -199,11 +238,11 @@ For manual stack validation across Levels 0–4, see [`docs/testing/LEVEL0-4_TES
 ```
 healthcare-services/
 ├── .env.template               # Environment variable template
-├── docker-compose.yml          # Service definitions and profiles (Levels 0–6)
+├── docker-compose.yml          # Service definitions and profiles (Levels 0–6, 9)
 ├── pipeline-manager.sh         # Level-based stack orchestration
 ├── discover_models.sh          # Helper to inspect MLflow models
 ├── requirements.txt            # Root Python requirements
-├── applications/               # 9 microservices, training, and serving apps
+├── applications/               # Services, training, serving and the clinical assistant
 ├── archive/                    # Legacy scripts (manage-pipeline.sh, scripts-old)
 ├── config/                     # Service configuration files
 ├── docs/                       # Architecture, testing, troubleshooting, runbooks
@@ -214,7 +253,7 @@ healthcare-services/
 ├── orchestration/              # Level 5 Airflow DAGs and Kubeflow pipelines
 ├── scripts/                    # Modular level scripts used by pipeline-manager.sh
 ├── test-data/                  # Sample test payloads
-└── tests/                      # Unit, integration, and e2e test directories
+└── tests/                      # Python unit tests
 ```
 
 ### Frequently Used Commands
@@ -230,8 +269,7 @@ ruff check --select E9,F63,F7,F82 applications/ tests/
 ```
 
 ## Roadmap
-- **Levels 0–7 (Done):** Infrastructure, Data Ingestion, Spark Processing, Feature Engineering, ML Pipeline, Airflow Orchestration, Observability, and Kubernetes/GitOps Platform Engineering.
-- **Level 8 (Planned — Security Testing):** SAST/DAST automation, vulnerability scanning, and active penetration testing scenarios.
+Level 8 (security testing) is next: SAST and DAST automation, vulnerability scanning and penetration testing scenarios.
 
 ## Contributing
 1. Fork the repository and branch off `main`.
@@ -239,4 +277,4 @@ ruff check --select E9,F63,F7,F82 applications/ tests/
 3. Update relevant docs under `docs/` when behaviour or ports change.
 4. Open a pull request with a concise description and verification steps.
 
-The platform is designed with HIPAA-style practices (anonymised IDs, audit logging); synthetic data only. Please keep these standards in mind when contributing new features.
+Use synthetic data only, and keep patient identifiers anonymised in any new data or logs.

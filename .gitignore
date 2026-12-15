@@ -62,6 +62,7 @@ coverage/
 **/patient-data/
 **/phi/
 **/clinical-records/
+test-data/protocols/*.pdf
 
 # Local tooling
 .pyenv

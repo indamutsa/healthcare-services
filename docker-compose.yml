@@ -16,6 +16,9 @@ volumes:
   data-prepper-data:
   redis-insight-data:
   feature-data:
+  clinical-db-data:
+  clickhouse-data:
+  hf-cache:
 
 configs:
   prometheus_config:
@@ -117,6 +120,7 @@ services:
         mc mb myminio/clinical-mlops --ignore-existing
         mc mb myminio/mlflow-artifacts --ignore-existing
         mc mb myminio/dvc-storage --ignore-existing
+        mc mb myminio/langfuse --ignore-existing || exit 1
         echo '🌍 Applying anonymous download policies...'
         mc anonymous set download myminio/clinical-mlops
         mc anonymous set download myminio/mlflow-artifacts
@@ -1266,5 +1270,322 @@ services:
           memory: 16M
     profiles:
       - observability
+
+  # ============================================================================
+  # LEVEL 9: AI ASSISTANT (Profile: rag)
+  # ============================================================================
+
+  clinical-db:
+    image: pgvector/pgvector:pg16
+    container_name: clinical-db
+    profiles: [rag]
+    ports:
+      - "127.0.0.1:5434:5432"
+    environment:
+      POSTGRES_DB: ${CLINICAL_DB_NAME:-clinical}
+      POSTGRES_PASSWORD: ${CLINICAL_DB_ADMIN_PASSWORD:-}
+      RAG_WRITER_USER: ${RAG_WRITER_USER:-rag_writer}
+      RAG_WRITER_PASSWORD: ${RAG_WRITER_PASSWORD:-}
+      RAG_READER_USER: ${RAG_READER_USER:-rag_reader}
+      RAG_READER_PASSWORD: ${RAG_READER_PASSWORD:-}
+      LANGFUSE_DB_PASSWORD: ${LANGFUSE_DB_PASSWORD:-}
+      LITELLM_DB_PASSWORD: ${LITELLM_DB_PASSWORD:-}
+      AGENT_STATE_DB_NAME: ${AGENT_STATE_DB_NAME:-agent_state}
+      RAG_AGENT_USER: ${RAG_AGENT_USER:-rag_agent}
+      RAG_AGENT_PASSWORD: ${RAG_AGENT_PASSWORD:-}
+    volumes:
+      - clinical-db-data:/var/lib/postgresql/data
+      - ./db/clinical-db/init:/docker-entrypoint-initdb.d:ro
+    networks: [mlops-network]
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          PGPASSWORD="$$LANGFUSE_DB_PASSWORD" psql --no-psqlrc --no-password
+          -h 127.0.0.1 -U langfuse -d langfuse -c 'SELECT 1' >/dev/null
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    deploy:
+      resources:
+        limits:
+          cpus: '1.0'
+          memory: 1G
+        reservations:
+          cpus: '0.2'
+          memory: 256M
+
+  clickhouse:
+    image: clickhouse/clickhouse-server:24.8.14.39
+    container_name: clickhouse
+    profiles: [rag]
+    environment:
+      CLICKHOUSE_USER: ${CLICKHOUSE_USER:-langfuse}
+      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:-}
+    volumes:
+      - clickhouse-data:/var/lib/clickhouse
+    networks: [mlops-network]
+    healthcheck:
+      test: ["CMD-SHELL", "test -n \"$$CLICKHOUSE_PASSWORD\" && clickhouse-client --user \"$$CLICKHOUSE_USER\" --password \"$$CLICKHOUSE_PASSWORD\" --query 'SELECT 1'"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    deploy:
+      resources:
+        limits:
+          cpus: '2.0'
+          memory: 2G
+        reservations:
+          cpus: '0.5'
+          memory: 512M
+
+  langfuse-worker:
+    image: langfuse/langfuse-worker:3.63.0
+    container_name: langfuse-worker
+    profiles: [rag]
+    depends_on: &langfuse-dependencies
+      clinical-db:
+        condition: service_healthy
+      clickhouse:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      minio-setup:
+        condition: service_completed_successfully
+    environment: &langfuse-environment
+      DATABASE_URL: postgresql://langfuse:${LANGFUSE_DB_PASSWORD:-}@clinical-db:5432/langfuse
+      CLICKHOUSE_URL: http://clickhouse:8123
+      CLICKHOUSE_MIGRATION_URL: clickhouse://clickhouse:9000
+      CLICKHOUSE_USER: ${CLICKHOUSE_USER:-langfuse}
+      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:-}
+      CLICKHOUSE_CLUSTER_ENABLED: "false"
+      REDIS_CONNECTION_STRING: redis://redis:6379
+      NEXTAUTH_URL: http://localhost:3100
+      NEXTAUTH_SECRET: ${LANGFUSE_NEXTAUTH_SECRET:-}
+      SALT: ${LANGFUSE_SALT:-}
+      ENCRYPTION_KEY: ${LANGFUSE_ENCRYPTION_KEY:-}
+      LANGFUSE_S3_EVENT_UPLOAD_BUCKET: langfuse
+      LANGFUSE_S3_EVENT_UPLOAD_REGION: us-east-1
+      LANGFUSE_S3_EVENT_UPLOAD_ENDPOINT: http://minio:9000
+      LANGFUSE_S3_EVENT_UPLOAD_ACCESS_KEY_ID: ${MINIO_ACCESS_KEY:-}
+      LANGFUSE_S3_EVENT_UPLOAD_SECRET_ACCESS_KEY: ${MINIO_SECRET_KEY:-}
+      LANGFUSE_S3_EVENT_UPLOAD_FORCE_PATH_STYLE: "true"
+      LANGFUSE_S3_EVENT_UPLOAD_PREFIX: events/
+      LANGFUSE_S3_MEDIA_UPLOAD_BUCKET: langfuse
+      LANGFUSE_S3_MEDIA_UPLOAD_REGION: us-east-1
+      LANGFUSE_S3_MEDIA_UPLOAD_ENDPOINT: http://localhost:9000
+      LANGFUSE_S3_MEDIA_UPLOAD_ACCESS_KEY_ID: ${MINIO_ACCESS_KEY:-}
+      LANGFUSE_S3_MEDIA_UPLOAD_SECRET_ACCESS_KEY: ${MINIO_SECRET_KEY:-}
+      LANGFUSE_S3_MEDIA_UPLOAD_FORCE_PATH_STYLE: "true"
+      LANGFUSE_S3_MEDIA_UPLOAD_PREFIX: media/
+    networks: [mlops-network]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3030/api/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+    deploy:
+      resources:
+        limits:
+          cpus: '1.0'
+          memory: 1G
+        reservations:
+          cpus: '0.2'
+          memory: 256M
+
+  langfuse-web:
+    image: langfuse/langfuse:3.63.0
+    container_name: langfuse-web
+    profiles: [rag]
+    depends_on: *langfuse-dependencies
+    ports:
+      - "127.0.0.1:3100:3000"
+    environment:
+      <<: *langfuse-environment
+      LANGFUSE_INIT_ORG_ID: ${LANGFUSE_INIT_ORG_ID:-}
+      LANGFUSE_INIT_ORG_NAME: ${LANGFUSE_INIT_ORG_NAME:-Clinical RAG}
+      LANGFUSE_INIT_PROJECT_ID: ${LANGFUSE_INIT_PROJECT_ID:-}
+      LANGFUSE_INIT_PROJECT_NAME: ${LANGFUSE_INIT_PROJECT_NAME:-AI Assistant}
+      LANGFUSE_INIT_PROJECT_PUBLIC_KEY: ${LANGFUSE_PUBLIC_KEY:-}
+      LANGFUSE_INIT_PROJECT_SECRET_KEY: ${LANGFUSE_SECRET_KEY:-}
+      LANGFUSE_INIT_USER_EMAIL: ${LANGFUSE_INIT_USER_EMAIL:-}
+      LANGFUSE_INIT_USER_NAME: ${LANGFUSE_INIT_USER_NAME:-}
+      LANGFUSE_INIT_USER_PASSWORD: ${LANGFUSE_INIT_USER_PASSWORD:-}
+    networks: [mlops-network]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/public/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+    deploy:
+      resources:
+        limits:
+          cpus: '1.0'
+          memory: 1G
+        reservations:
+          cpus: '0.2'
+          memory: 256M
+
+  clinical-rag-ingest:
+    build:
+      context: ./applications/clinical-rag
+      dockerfile: Dockerfile.ingest
+    container_name: clinical-rag-ingest
+    profiles: [rag]
+    restart: "no"
+    depends_on:
+      clinical-db:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+    environment:
+      <<: &clinical-rag-environment
+        CLINICAL_DB_NAME: ${CLINICAL_DB_NAME:-clinical}
+        EMBED_MODEL:
+        EMBED_DIM:
+        VECTOR_TABLE:
+      RAG_WRITER_USER: ${RAG_WRITER_USER:-rag_writer}
+      RAG_WRITER_PASSWORD: ${RAG_WRITER_PASSWORD:-}
+      MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY:-}
+      MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:-}
+      MINIO_BUCKET:
+      MINIO_PROCESSED_PREFIX:
+    volumes:
+      - ./test-data/protocols:/data/protocols
+      - hf-cache:/root/.cache/huggingface
+    networks: [mlops-network]
+    healthcheck:
+      test: ["CMD-SHELL", "test -w /data/protocols && test -w /root/.cache/huggingface"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    deploy:
+      resources:
+        limits:
+          cpus: '2.0'
+          memory: 4G
+        reservations:
+          cpus: '0.5'
+          memory: 1G
+
+  clinical-rag:
+    build: &clinical-rag-build
+      context: ./applications/clinical-rag
+      dockerfile: Dockerfile
+    container_name: clinical-rag
+    profiles: [rag]
+    depends_on:
+      clinical-db:
+        condition: service_healthy
+      langfuse-web:
+        condition: service_healthy
+      litellm:
+        condition: service_healthy
+      clinical-rag-mcp:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:8010:8000"
+    environment:
+      <<: &clinical-rag-runtime-environment
+        <<: *clinical-rag-environment
+        RAG_READER_USER: ${RAG_READER_USER:-rag_reader}
+        RAG_READER_PASSWORD: ${RAG_READER_PASSWORD:-}
+        LANGFUSE_HOST: ${LANGFUSE_HOST:-http://langfuse-web:3000}
+        LANGFUSE_PUBLIC_KEY: ${LANGFUSE_PUBLIC_KEY:-}
+        LANGFUSE_SECRET_KEY: ${LANGFUSE_SECRET_KEY:-}
+        LITELLM_BASE_URL: ${LITELLM_BASE_URL:-http://litellm:4000}
+        LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY:-}
+        LLM_MODEL_ALIAS: ${LLM_MODEL_ALIAS:-clinical-primary}
+        AGENT_STATE_DB_NAME: ${AGENT_STATE_DB_NAME:-agent_state}
+        RAG_AGENT_USER: ${RAG_AGENT_USER:-rag_agent}
+        RAG_AGENT_PASSWORD: ${RAG_AGENT_PASSWORD:-}
+        MCP_AUTH_TOKEN: ${MCP_AUTH_TOKEN:-}
+        EVAL_ENABLED: ${EVAL_ENABLED:-true}
+        SQL_ROW_LIMIT:
+        RETRIEVER_TOP_K:
+      MCP_SERVER_URL: ${MCP_SERVER_URL:-http://clinical-rag-mcp:8000/mcp}
+    volumes: &clinical-rag-volumes
+      - hf-cache:/root/.cache/huggingface
+    networks: [mlops-network]
+    healthcheck: &clinical-rag-healthcheck
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+    deploy: &clinical-rag-resources
+      resources:
+        limits:
+          cpus: '2.0'
+          memory: 2G
+        reservations:
+          cpus: '0.5'
+          memory: 512M
+
+  litellm:
+    image: ghcr.io/berriai/litellm:main-v1.83.14-stable
+    container_name: litellm
+    profiles: [rag]
+    depends_on:
+      clinical-db:
+        condition: service_healthy
+      langfuse-web:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:4010:4000"
+    environment:
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      CLAUDE_MODEL: ${CLAUDE_MODEL:-claude-sonnet-5-5}
+      CLAUDE_FALLBACK_MODEL: ${CLAUDE_FALLBACK_MODEL:-claude-haiku-5-5}
+      LLM_RPM_LIMIT: ${LLM_RPM_LIMIT:-60}
+      LLM_MAX_BUDGET_USD: ${LLM_MAX_BUDGET_USD:-20}
+      LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY:-}
+      LITELLM_DATABASE_URL: postgresql://litellm:${LITELLM_DB_PASSWORD:-}@clinical-db:5432/litellm
+      LANGFUSE_HOST: ${LANGFUSE_HOST:-http://langfuse-web:3000}
+      LANGFUSE_PUBLIC_KEY: ${LANGFUSE_PUBLIC_KEY:-}
+      LANGFUSE_SECRET_KEY: ${LANGFUSE_SECRET_KEY:-}
+    entrypoint: ["python", "/etc/litellm/start.py"]
+    command: ["--host", "0.0.0.0", "--port", "4000"]
+    volumes:
+      - ./config/litellm:/etc/litellm:ro
+    networks: [mlops-network]
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:4000/health/liveliness', timeout=3).close()"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+    deploy:
+      resources:
+        limits:
+          cpus: '1.0'
+          memory: 1G
+        reservations:
+          cpus: '0.2'
+          memory: 256M
+
+  clinical-rag-mcp:
+    build: *clinical-rag-build
+    container_name: clinical-rag-mcp
+    command: ["python", "-m", "app.mcp_server"]
+    profiles: [rag]
+    depends_on:
+      clinical-db:
+        condition: service_healthy
+      litellm:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:8011:8000"
+    environment:
+      <<: *clinical-rag-runtime-environment
+      CLINICAL_RAG_API_URL: http://clinical-rag:8000
+    volumes: *clinical-rag-volumes
+    networks: [mlops-network]
+    healthcheck: *clinical-rag-healthcheck
+    deploy: *clinical-rag-resources
 
 
