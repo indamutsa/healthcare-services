@@ -4,18 +4,20 @@
 
 ### Old vs New Commands
 
-| Old Command | New Command | Notes |
-|-------------|-------------|-------|
-| `./manage_pipeline.sh --start-level 0` | `./pipeline-manager.sh start infrastructure` | More readable |
-| `./manage_pipeline.sh --start-level 1` | `./pipeline-manager.sh start data-ingestion` | Auto-starts dependencies |
-| `./manage_pipeline.sh --start-level 4` | `./pipeline-manager.sh start ml-layer` | Auto-starts 0→1→2→3 |
-| `./manage_pipeline.sh --stop-level 2` | `./pipeline-manager.sh stop processing-layer` | Cascade stops 2→1→0 |
-| `./manage_pipeline.sh --status` | `./pipeline-manager.sh status` | Shows all layers |
-| `./manage_pipeline.sh --start-level-rebuild 2` | `./pipeline-manager.sh rebuild processing-layer` | Stop→Build→Start |
-| `./manage_pipeline.sh --logs 2` | `./pipeline-manager.sh logs processing-layer` | Follow layer logs |
-| `./manage_pipeline.sh --start-full` | `./pipeline-manager.sh start-all` | Start everything |
-| `./manage_pipeline.sh --stop-full` | `./pipeline-manager.sh stop-all` | Stop everything |
-| `./manage_pipeline.sh --clean-all` | `./pipeline-manager.sh clean` | Nuclear option |
+> Note: `manage-pipeline.sh` has been archived at `archive/manage-pipeline.sh`. Use `pipeline-manager.sh` with the flags below.
+
+| Legacy Flag (`archive/manage-pipeline.sh`) | Current Command (`pipeline-manager.sh`) | Notes |
+|--------------------------------------------|-----------------------------------------|-------|
+| `--start-level 0` | `./pipeline-manager.sh --start --level 0` | Start infrastructure only |
+| `--start-level 1` | `./pipeline-manager.sh --start --level 1` | Auto-starts dependencies |
+| `--start-level 4` | `./pipeline-manager.sh --start --level 4` | Auto-starts 0→1→2→3 |
+| `--stop-level 2` | `./pipeline-manager.sh --stop --level 2` | Cascade stops 2→1→0 |
+| `--status` | `./pipeline-manager.sh --summary --level 6` | Shows all layers |
+| `--start-level-rebuild 2` | `./pipeline-manager.sh --restart-rebuild --level 2` | Stop→Build→Start |
+| `--logs 2` | `./pipeline-manager.sh --logs --level 2` | Follow layer logs |
+| `--start-full` | `./pipeline-manager.sh --start --level 6` | Start everything |
+| `--stop-full` | `./pipeline-manager.sh --stop --level 6` | Stop everything |
+| `--clean-all` | `./pipeline-manager.sh --clean --level 6` | Nuclear option |
 
 ### Level to Layer Mapping
 
@@ -256,7 +258,7 @@ docker compose logs minio -f
 # Check service endpoints
 curl http://localhost:9000/minio/health/live  # MinIO
 curl http://localhost:5001/health             # MLflow
-curl http://localhost:8081/health             # Airflow
+curl http://localhost:8085/health             # Airflow
 
 # Check Docker network
 docker network ls
@@ -329,7 +331,7 @@ curl http://localhost:8080  # Spark Master UI
 curl http://localhost:5001/api/2.0/mlflow/experiments/list
 
 # Check Airflow DAGs
-curl http://localhost:8081/api/v1/dags
+curl http://localhost:8085/api/v1/dags
 
 # Query Prometheus metrics
 curl 'http://localhost:9090/api/v1/query?query=up'

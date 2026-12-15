@@ -115,7 +115,7 @@ docker compose --profile serving up -d model-serving
 
 | Service | URL | Credentials | Purpose |
 |---------|-----|-------------|---------|
-| **MinIO Console** | http://localhost:9001 | minioadmin / minioadmin | Browse data lake |
+| **MinIO Console** | http://localhost:9001 | `<MINIO_ROOT_USER>` / `<MINIO_ROOT_PASSWORD>` (see `.env.template`) | Browse data lake |
 | **MLflow UI** | http://localhost:5000 | - | Track experiments |
 | **Spark Master** | http://localhost:8080 | - | Monitor Spark jobs |
 | **Spark Worker** | http://localhost:8081 | - | Worker metrics |
@@ -123,7 +123,7 @@ docker compose --profile serving up -d model-serving
 | **Grafana** | http://localhost:3000 | admin / admin | View dashboards |
 | **Kibana** | http://localhost:5601 | - | Search logs |
 | **Elasticsearch** | http://localhost:9200 | - | REST API |
-| **Airflow** | http://localhost:8081 | admin / admin | DAG management |
+| **Airflow** | http://localhost:8085 | admin / admin | DAG management |
 | **Model Serving** | http://localhost:8000 | - | Predictions API |
 
 ---
@@ -272,8 +272,8 @@ NUM_PATIENTS=1000
 
 # MinIO (S3)
 S3_ENDPOINT=http://minio:9000
-S3_ACCESS_KEY=minioadmin
-S3_SECRET_KEY=minioadmin
+S3_ACCESS_KEY=<S3_ACCESS_KEY>
+S3_SECRET_KEY=<S3_SECRET_KEY>
 S3_BUCKET=clinical-mlops
 
 # MLflow
@@ -438,8 +438,8 @@ docker compose exec spark-master spark-submit \
   --master spark://spark-master:7077 \
   --packages org.apache.hadoop:hadoop-aws:3.3.4 \
   --conf spark.hadoop.fs.s3a.endpoint=http://minio:9000 \
-  --conf spark.hadoop.fs.s3a.access.key=minioadmin \
-  --conf spark.hadoop.fs.s3a.secret.key=minioadmin \
+  --conf spark.hadoop.fs.s3a.access.key=<S3_ACCESS_KEY> \
+  --conf spark.hadoop.fs.s3a.secret.key=<S3_SECRET_KEY> \
   --conf spark.hadoop.fs.s3a.path.style.access=true \
   --conf spark.hadoop.fs.s3a.impl=org.apache.hadoop.fs.s3a.S3AFileSystem \
   /opt/bitnami/spark/jobs/bronze_to_silver.py
@@ -1461,8 +1461,8 @@ services:
       - "9000:9000"      # API
       - "9001:9001"      # Console UI
     environment:
-      MINIO_ROOT_USER: minioadmin
-      MINIO_ROOT_PASSWORD: minioadmin
+      MINIO_ROOT_USER: <MINIO_ROOT_USER>
+      MINIO_ROOT_PASSWORD: <MINIO_ROOT_PASSWORD>
     volumes:
       - minio-data:/data
     command: server /data --console-address ":9001"
@@ -1485,7 +1485,7 @@ services:
     entrypoint: >
       /bin/sh -c "
       sleep 10;
-      /usr/bin/mc alias set myminio http://minio:9000 minioadmin minioadmin;
+      /usr/bin/mc alias set myminio http://minio:9000 <MINIO_ROOT_USER> <MINIO_ROOT_PASSWORD>;
       /usr/bin/mc mb myminio/clinical-mlops --ignore-existing;
       /usr/bin/mc mb myminio/mlflow-artifacts --ignore-existing;
       /usr/bin/mc mb myminio/dvc-storage --ignore-existing;
@@ -1612,8 +1612,8 @@ services:
       - "5000:5000"
     environment:
       MLFLOW_S3_ENDPOINT_URL: http://minio:9000
-      AWS_ACCESS_KEY_ID: minioadmin
-      AWS_SECRET_ACCESS_KEY: minioadmin
+      AWS_ACCESS_KEY_ID: <S3_ACCESS_KEY>
+      AWS_SECRET_ACCESS_KEY: <S3_SECRET_KEY>
     networks:
       - mlops-network
     command: >
@@ -1665,8 +1665,8 @@ services:
       KAFKA_BOOTSTRAP_SERVERS: kafka:29092
       KAFKA_GROUP_ID: clinical-consumer-group
       S3_ENDPOINT: http://minio:9000
-      S3_ACCESS_KEY: minioadmin
-      S3_SECRET_KEY: minioadmin
+      S3_ACCESS_KEY: <S3_ACCESS_KEY>
+      S3_SECRET_KEY: <S3_SECRET_KEY>
       S3_BUCKET: clinical-mlops
       S3_PREFIX: raw/
     networks:
@@ -1743,8 +1743,8 @@ services:
     environment:
       - SPARK_MASTER_URL=spark://spark-master:7077
       - S3_ENDPOINT=http://minio:9000
-      - S3_ACCESS_KEY=minioadmin
-      - S3_SECRET_KEY=minioadmin
+      - S3_ACCESS_KEY=<S3_ACCESS_KEY>
+      - S3_SECRET_KEY=<S3_SECRET_KEY>
       - S3_BUCKET=clinical-mlops
       - PROCESS_HOURS=1
     volumes:
@@ -1760,8 +1760,8 @@ services:
         --conf spark.executor.memory=2g
         --conf spark.executor.cores=2
         --conf spark.hadoop.fs.s3a.endpoint=http://minio:9000
-        --conf spark.hadoop.fs.s3a.access.key=minioadmin
-        --conf spark.hadoop.fs.s3a.secret.key=minioadmin
+        --conf spark.hadoop.fs.s3a.access.key=<S3_ACCESS_KEY>
+        --conf spark.hadoop.fs.s3a.secret.key=<S3_SECRET_KEY>
         --conf spark.hadoop.fs.s3a.path.style.access=true
         --conf spark.hadoop.fs.s3a.impl=org.apache.hadoop.fs.s3a.S3AFileSystem
         --conf spark.hadoop.fs.s3a.connection.ssl.enabled=false
@@ -1778,8 +1778,8 @@ services:
       - redis
     environment:
       S3_ENDPOINT: http://minio:9000
-      S3_ACCESS_KEY: minioadmin
-      S3_SECRET_KEY: minioadmin
+      S3_ACCESS_KEY: <S3_ACCESS_KEY>
+      S3_SECRET_KEY: <S3_SECRET_KEY>
       S3_BUCKET: clinical-mlops
       REDIS_HOST: redis
       REDIS_PORT: 6379
@@ -1803,8 +1803,8 @@ services:
     environment:
       MLFLOW_TRACKING_URI: http://mlflow-server:5000
       S3_ENDPOINT: http://minio:9000
-      AWS_ACCESS_KEY_ID: minioadmin
-      AWS_SECRET_ACCESS_KEY: minioadmin
+      AWS_ACCESS_KEY_ID: <S3_ACCESS_KEY>
+      AWS_SECRET_ACCESS_KEY: <S3_SECRET_KEY>
     networks:
       - mlops-network
     volumes:
@@ -1890,7 +1890,7 @@ services:
       AIRFLOW__CORE__LOAD_EXAMPLES: 'false'
       AIRFLOW__WEBSERVER__EXPOSE_CONFIG: 'true'
     ports:
-      - "8081:8080"
+      - "8085:8080"
     networks:
       - mlops-network
     volumes:

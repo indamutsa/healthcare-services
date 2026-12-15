@@ -28,6 +28,8 @@ logs/
 .env
 .env.local
 .env.production
+*.env
+!*.env.template
 
 # Maven
 .mvn/
@@ -56,13 +58,52 @@ dist/
 test-results/
 coverage/
 
-# Healthcare data (HIPAA compliance)
+# Healthcare data
 **/patient-data/
 **/phi/
 **/clinical-records/
 
-
+# Local tooling
 .pyenv
 .claude
 .codex
 .opencode
+
+# Python
+*.pyc
+__pycache__/
+*.egg-info/
+.pytest_cache/
+
+# Data files
+data/raw/*
+data/processed/*
+data/features/*
+data/models/*
+data/artifacts/*
+!data/**/.gitkeep
+
+# MLflow
+mlruns/
+mlartifacts/
+
+# DVC
+*.dvc
+.dvc/cache
+.dvc/tmp
+
+# Airflow
+airflow/logs/
+airflow/*.pid
+airflow/*.log
+airflow/*.db
+
+# Notebooks
+.ipynb_checkpoints/
+notebooks/.ipynb_checkpoints/
+
+# Models
+*.pth
+*.pkl
+*.h5
+*.onnx

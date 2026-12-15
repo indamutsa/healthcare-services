@@ -3,7 +3,13 @@ Test script to validate ml-training setup.
 """
 
 import sys
-import yaml
+from pathlib import Path
+
+ROOT_DIR = Path(__file__).resolve().parent.parent
+if str(ROOT_DIR) not in sys.path:
+    sys.path.insert(0, str(ROOT_DIR))
+
+from utils.config_loader import load_config
 
 
 def test_imports():
@@ -44,8 +50,7 @@ def test_config():
     """Test configuration loading."""
     print("\nTesting configuration...")
     try:
-        with open('configs/model_config.yaml', 'r') as f:
-            config = yaml.safe_load(f)
+        config = load_config(str(ROOT_DIR / "configs" / "model_config.yaml"))
 
         # Check key sections
         assert 'experiment' in config, "Missing experiment section"

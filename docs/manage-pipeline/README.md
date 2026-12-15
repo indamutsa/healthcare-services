@@ -6,7 +6,7 @@ Complete level-based management system for your Clinical MLOps pipeline with cle
 
 ## 📁 Files Delivered
 
-### 1. **manage_pipeline.sh** (19 KB)
+### 1. **pipeline-manager.sh**
 **The main management script** - your single entry point for all pipeline operations.
 
 **Key capabilities:**
@@ -19,7 +19,7 @@ Complete level-based management system for your Clinical MLOps pipeline with cle
 
 **Make it executable:**
 ```bash
-chmod +x manage_pipeline.sh
+chmod +x pipeline-manager.sh
 ```
 
 ---
@@ -122,23 +122,23 @@ mlflow-server:
 ### Step 2: Set up the script
 
 ```bash
-chmod +x manage_pipeline.sh
+chmod +x pipeline-manager.sh
 ```
 
 ### Step 3: Test it
 
 ```bash
 # Start infrastructure
-./manage_pipeline.sh --start-level 0
+./pipeline-manager.sh --start --level 0
 
 # Verify MLflow is NOT running (should show ✗)
-./manage_pipeline.sh --status
+./pipeline-manager.sh --summary --level 6
 
 # Start ML Pipeline
-./manage_pipeline.sh --start-level 4
+./pipeline-manager.sh --start --level 4
 
 # Verify MLflow IS running now (should show ✓)
-./manage_pipeline.sh --status
+./pipeline-manager.sh --summary --level 6
 
 # Access MLflow
 open http://localhost:5000
@@ -150,16 +150,16 @@ open http://localhost:5000
 
 ### OLD: MLflow in Level 0
 ```bash
-./manage_pipeline.sh --start-level 0
+./pipeline-manager.sh --start --level 0
 # ❌ MLflow starts immediately (wasteful)
 ```
 
 ### NEW: MLflow in Level 4
 ```bash
-./manage_pipeline.sh --start-level 0
+./pipeline-manager.sh --start --level 0
 # ✅ Only infrastructure starts
 
-./manage_pipeline.sh --start-level 4
+./pipeline-manager.sh --start --level 4
 # ✅ MLflow starts with ML training and serving
 ```
 
@@ -188,28 +188,25 @@ open http://localhost:5000
 
 ```bash
 # Start infrastructure
-./manage_pipeline.sh --start-level 0
+./pipeline-manager.sh --start --level 0
 
 # Start everything
-./manage_pipeline.sh --start-full
+./pipeline-manager.sh --start --level 6
 
 # Check status
-./manage_pipeline.sh --status
+./pipeline-manager.sh --summary --level 6
 
 # View logs
-./manage_pipeline.sh --logs 2
+./pipeline-manager.sh --logs --level 2
 
-# Stop level (keep data)
-./manage_pipeline.sh --stop-level 3
-
-# Stop level (remove data)
-./manage_pipeline.sh --stop-level-full 3
+# Stop level
+./pipeline-manager.sh --stop --level 3
 
 # Nuclear option (remove everything)
-./manage_pipeline.sh --clean-all
+./pipeline-manager.sh --clean --level 6
 
 # Get help
-./manage_pipeline.sh --help
+./pipeline-manager.sh --help
 ```
 
 ---
@@ -228,7 +225,7 @@ open http://localhost:5000
 
 **For daily use:**
 - Keep **QUICK_REFERENCE.txt** handy
-- Use `./manage_pipeline.sh --help`
+- Use `./pipeline-manager.sh --help`
 
 ---
 
@@ -238,16 +235,16 @@ Once services are running:
 
 | Service | URL | Level | Credentials |
 |---------|-----|-------|-------------|
-| MinIO Console | http://localhost:9001 | 0 | minioadmin / minioadmin |
+| MinIO Console | http://localhost:9001 | 0 | `<MINIO_ROOT_USER>` / `<MINIO_ROOT_PASSWORD>` (see `.env.template`) |
 | Kafka UI | http://localhost:8090 | 0 | - |
 | Redis Insight | http://localhost:5540 | 0 | - |
 | MLflow UI | http://localhost:5000 | **4** | - |
 | Spark Master | http://localhost:8080 | 2 | - |
 | Model API | http://localhost:8000 | 4 | - |
-| Airflow | http://localhost:8081 | 5 | admin / admin |
-| Prometheus | http://localhost:9090 | 5 | - |
-| Grafana | http://localhost:3000 | 5 | admin / admin |
-| OpenSearch | http://localhost:5601 | 5 | - |
+| Airflow | http://localhost:8085 | 5 | admin / admin |
+| Prometheus | http://localhost:9090 | 6 | - |
+| Grafana | http://localhost:3000 | 6 | admin / admin |
+| OpenSearch | http://localhost:5601 | 6 | - |
 
 ---
 
@@ -259,15 +256,15 @@ Once services are running:
 
 ### Services won't start?
 **Problem**: Dependencies not running
-**Solution**: `./manage_pipeline.sh --status` then start dependencies
+**Solution**: `./pipeline-manager.sh --summary --level 6` then start dependencies
 
 ### Need to reset everything?
 **Problem**: System in bad state
-**Solution**: `./manage_pipeline.sh --clean-all` then start fresh
+**Solution**: `./pipeline-manager.sh --clean --level 6` then start fresh
 
 ### Out of disk space?
 **Problem**: Too many volumes/images
-**Solution**: `./manage_pipeline.sh --clean-all` (removes everything)
+**Solution**: `./pipeline-manager.sh --clean --level 6` (removes everything)
 
 ---
 
@@ -275,13 +272,13 @@ Once services are running:
 
 You'll know the system is working correctly when:
 
-- ✅ `./manage_pipeline.sh --help` shows usage
-- ✅ `./manage_pipeline.sh --start-level 0` starts only infrastructure
+- ✅ `./pipeline-manager.sh --help` shows usage
+- ✅ `./pipeline-manager.sh --start --level 0` starts only infrastructure
 - ✅ MLflow is **NOT** running at Level 0
-- ✅ `./manage_pipeline.sh --start-level 4` starts MLflow
+- ✅ `./pipeline-manager.sh --start --level 4` starts MLflow
 - ✅ MLflow **IS** running at Level 4
-- ✅ `./manage_pipeline.sh --status` shows correct states
-- ✅ `./manage_pipeline.sh --clean-all` removes everything
+- ✅ `./pipeline-manager.sh --summary --level 6` shows correct states
+- ✅ `./pipeline-manager.sh --clean --level 6` removes everything
 - ✅ Can access all UIs at their respective URLs
 
 ---

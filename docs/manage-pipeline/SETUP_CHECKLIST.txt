@@ -39,15 +39,15 @@
 │ STEP 2: Set up management script                                 │
 └───────────────────────────────────────────────────────────────────┘
 
-[ ] 2.1 Copy manage_pipeline.sh to project root
+[ ] 2.1 Verify pipeline-manager.sh is in the project root
 
 [ ] 2.2 Make it executable:
         
-        chmod +x manage_pipeline.sh
+        chmod +x pipeline-manager.sh
 
 [ ] 2.3 Test the script runs:
         
-        ./manage_pipeline.sh --help
+        ./pipeline-manager.sh --help
         
         ✅ Shows help message = working
         ❌ Error = check permissions
@@ -58,13 +58,13 @@
 
 [ ] 3.1 Start Level 0:
         
-        ./manage_pipeline.sh --start-level 0
+        ./pipeline-manager.sh --start --level 0
 
 [ ] 3.2 Wait for services to start (30-60 seconds)
 
 [ ] 3.3 Check status:
         
-        ./manage_pipeline.sh --status
+        ./pipeline-manager.sh --summary --level 6
 
 [ ] 3.4 Verify these services are RUNNING:
         [ ] minio
@@ -85,7 +85,7 @@
         ❌ Shows mlflow = need to add profile in docker-compose.yml
 
 [ ] 3.6 Test access to services:
-        [ ] MinIO Console: http://localhost:9001 (minioadmin/minioadmin)
+        [ ] MinIO Console: http://localhost:9001 (<MINIO_ROOT_USER>/<MINIO_ROOT_PASSWORD>, see .env.template)
         [ ] Kafka UI: http://localhost:8090
         [ ] Redis Insight: http://localhost:5540
 
@@ -95,13 +95,13 @@
 
 [ ] 4.1 Start Level 4 (will also start levels 1, 2, 3):
         
-        ./manage_pipeline.sh --start-level 4
+        ./pipeline-manager.sh --start --level 4
 
 [ ] 4.2 Wait for all dependencies to start (2-3 minutes)
 
 [ ] 4.3 Check status:
         
-        ./manage_pipeline.sh --status
+        ./pipeline-manager.sh --summary --level 6
 
 [ ] 4.4 Verify mlflow-server is NOW running:
         
@@ -119,15 +119,15 @@
 
 [ ] 4.6 Check MLflow logs if needed:
         
-        ./manage_pipeline.sh --logs 4
+        ./pipeline-manager.sh --logs --level 4
 
 ┌───────────────────────────────────────────────────────────────────┐
 │ STEP 5: Test Stop Operations                                     │
 └───────────────────────────────────────────────────────────────────┘
 
-[ ] 5.1 Stop Level 4 (keeps volumes):
+[ ] 5.1 Stop Level 4:
         
-        ./manage_pipeline.sh --stop-level 4
+        ./pipeline-manager.sh --stop --level 4
 
 [ ] 5.2 Verify Level 4 services are stopped:
         
@@ -143,7 +143,7 @@
 
 [ ] 5.4 Restart Level 4:
         
-        ./manage_pipeline.sh --start-level 4
+        ./pipeline-manager.sh --start --level 4
 
 [ ] 5.5 Verify it starts quickly (volumes preserved)
 
@@ -153,7 +153,7 @@
 
 [ ] 6.1 Stop all levels:
         
-        ./manage_pipeline.sh --stop-full
+        ./pipeline-manager.sh --stop --level 6
 
 [ ] 6.2 Verify all containers are stopped:
         
@@ -169,7 +169,7 @@
 
 [ ] 6.4 Test full clean (⚠️ WARNING: removes everything):
         
-        ./manage_pipeline.sh --clean-all
+        ./pipeline-manager.sh --clean --level 6
         
         (Type 'yes' when prompted)
 
@@ -191,22 +191,22 @@
 
 [ ] 7.1 Start fresh from Level 0:
         
-        ./manage_pipeline.sh --start-level 0
+        ./pipeline-manager.sh --start --level 0
 
 [ ] 7.2 Confirm MLflow is NOT at Level 0:
         
-        ./manage_pipeline.sh --status
+        ./pipeline-manager.sh --summary --level 6
         
         Level 4: ML Pipeline
           ✗ mlflow-server  ← Should show ✗ (not running)
 
 [ ] 7.3 Start Level 4:
         
-        ./manage_pipeline.sh --start-level 4
+        ./pipeline-manager.sh --start --level 4
 
 [ ] 7.4 Confirm MLflow IS at Level 4:
         
-        ./manage_pipeline.sh --status
+        ./pipeline-manager.sh --summary --level 6
         
         Level 4: ML Pipeline
           ✓ mlflow-server  ← Should show ✓ (running)
@@ -227,13 +227,13 @@ Problem: MLflow still starts at Level 0
 │    profiles:
 │      - ml-pipeline  ← Must have this!
 │
-└─ Then restart: ./manage_pipeline.sh --clean-all
-                 ./manage_pipeline.sh --start-level 0
+└─ Then restart: ./pipeline-manager.sh --clean --level 6
+                 ./pipeline-manager.sh --start --level 0
 
 Problem: Services won't start
-├─ Check logs: ./manage_pipeline.sh --logs <level>
-├─ Check dependencies: ./manage_pipeline.sh --status
-└─ Restart: ./manage_pipeline.sh --restart-level <level>
+├─ Check logs: ./pipeline-manager.sh --logs --level <level>
+├─ Check dependencies: ./pipeline-manager.sh --summary --level 6
+└─ Restart: ./pipeline-manager.sh --restart-rebuild --level <level>
 
 Problem: Can't access UIs
 ├─ Check service is running: docker ps | grep <service>
@@ -241,35 +241,35 @@ Problem: Can't access UIs
 └─ Check logs: docker logs <service>
 
 Problem: Out of disk space
-└─ Clean everything: ./manage_pipeline.sh --clean-all
+└─ Clean everything: ./pipeline-manager.sh --clean --level 6
 
 Problem: Script not executable
-└─ Fix permissions: chmod +x manage_pipeline.sh
+└─ Fix permissions: chmod +x pipeline-manager.sh
 
 ┌───────────────────────────────────────────────────────────────────┐
 │ COMMON COMMANDS REFERENCE                                         │
 └───────────────────────────────────────────────────────────────────┘
 
 # Show what's running
-./manage_pipeline.sh --status
+./pipeline-manager.sh --summary --level 6
 
 # Start infrastructure
-./manage_pipeline.sh --start-level 0
+./pipeline-manager.sh --start --level 0
 
 # Start ML pipeline (includes MLflow)
-./manage_pipeline.sh --start-level 4
+./pipeline-manager.sh --start --level 4
 
 # View logs
-./manage_pipeline.sh --logs 4
+./pipeline-manager.sh --logs --level 4
 
 # Stop everything
-./manage_pipeline.sh --stop-full
+./pipeline-manager.sh --stop --level 6
 
 # Nuclear clean
-./manage_pipeline.sh --clean-all
+./pipeline-manager.sh --clean --level 6
 
 # Get help
-./manage_pipeline.sh --help
+./pipeline-manager.sh --help
 
 ┌───────────────────────────────────────────────────────────────────┐
 │ SUCCESS CRITERIA                                                  │

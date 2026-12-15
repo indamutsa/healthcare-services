@@ -2,16 +2,15 @@
 Main training script.
 """
 
-import yaml
 from training.pipeline import TrainingPipeline
+from utils.config_loader import load_config
 
 
 def main():
     """Run training pipeline."""
     # Load configuration
     config_path = "configs/model_config.yaml"
-    with open(config_path, 'r') as f:
-        config = yaml.safe_load(f)
+    config = load_config(config_path)
     
     # Initialize and run pipeline
     pipeline = TrainingPipeline(config)

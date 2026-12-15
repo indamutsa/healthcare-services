@@ -18,8 +18,8 @@ def create_feature_engineering_spark(app_name: str = "FeatureEngineering") -> Sp
     """
     # Get S3 configuration from environment
     s3_endpoint = os.getenv("S3_ENDPOINT", "http://minio:9000")
-    s3_access_key = os.getenv("S3_ACCESS_KEY", "minioadmin")
-    s3_secret_key = os.getenv("S3_SECRET_KEY", "minioadmin")
+    s3_access_key = os.getenv("S3_ACCESS_KEY") or os.getenv("MINIO_ACCESS_KEY") or ""
+    s3_secret_key = os.getenv("S3_SECRET_KEY") or os.getenv("MINIO_SECRET_KEY") or ""
     
     spark = SparkSession.builder \
         .appName(app_name) \
