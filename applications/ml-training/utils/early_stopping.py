@@ -60,19 +60,19 @@ class EarlyStopping:
             self.counter = 0
             
             if self.verbose:
-                print(f"  ✓ Improvement: {score:.4f} (best so far)")
+                print(f"  [OK] Improvement: {score:.4f} (best so far)")
         else:
             # No improvement
             self.counter += 1
             
             if self.verbose:
-                print(f"  → No improvement: {score:.4f} "
+                print(f"  [INFO] No improvement: {score:.4f} "
                       f"(patience {self.counter}/{self.patience})")
             
             if self.counter >= self.patience:
                 self.early_stop = True
                 if self.verbose:
-                    print(f"\n✓ Early stopping triggered at epoch {epoch}")
+                    print(f"\n[OK] Early stopping triggered at epoch {epoch}")
                     print(f"  Best score: {self.best_score:.4f} at epoch {self.best_epoch}")
         
         return self.early_stop

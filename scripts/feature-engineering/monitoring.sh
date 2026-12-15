@@ -86,5 +86,5 @@ else
 fi
 
 echo ""
-print_header "Feature Engineering Pipeline ✅"
+print_header "Feature Engineering Pipeline Complete"
 log_success "All checks passed for ${TARGET_DATE}"

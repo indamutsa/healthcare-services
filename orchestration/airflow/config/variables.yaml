@@ -8,7 +8,7 @@ variables:
     description: MinIO bucket for MLflow artifacts
 
   - key: feature_store_redis_prefix
-    value: patient:
+    value: "patient:"
     description: Redis key prefix for feature store
 
   - key: kafka_patient_vitals_topic

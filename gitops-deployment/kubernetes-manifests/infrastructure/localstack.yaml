@@ -1,6 +1,6 @@
 # LocalStack - AWS Cloud Stack Emulation
 # Provides SQS, SNS, Lambda, DynamoDB, Secrets Manager, CloudWatch, etc.
-# NOTE: S3 is handled by MinIO (same API, production-ready)
+# NOTE: S3 is handled by MinIO (S3-compatible API)
 
 ---
 apiVersion: apps/v1
@@ -168,10 +168,10 @@ spec:
         - /bin/bash
         - -c
         - |
-          echo "⏳ Waiting for LocalStack..."
+          echo "[INFO] Waiting for LocalStack..."
           sleep 30
 
-          echo "📋 Creating AWS resources in LocalStack..."
+          echo "[INFO] Creating AWS resources in LocalStack..."
 
           # SQS Queues
           echo "Creating SQS queues..."
@@ -221,9 +221,9 @@ spec:
             --shard-count 1 \
             --endpoint-url=$AWS_ENDPOINT_URL
 
-          echo "✅ LocalStack resources created successfully!"
+          echo "[OK] LocalStack resources created."
           echo ""
-          echo "📊 Summary:"
+          echo "Summary:"
           aws sqs list-queues --endpoint-url=$AWS_ENDPOINT_URL
           aws sns list-topics --endpoint-url=$AWS_ENDPOINT_URL
           aws dynamodb list-tables --endpoint-url=$AWS_ENDPOINT_URL

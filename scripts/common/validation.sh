@@ -45,7 +45,7 @@ validate_management_commands() {
     if [ $count -gt 1 ]; then
         log_error "Management commands are mutually exclusive"
         log_error "Cannot use --start, --stop, --restart-rebuild, --clean together"
-        echo -e "${GREEN}✅ Use only ONE management command per execution${NC}"
+        echo -e "${GREEN}Use only ONE management command per execution${NC}"
         return 1
     fi
     

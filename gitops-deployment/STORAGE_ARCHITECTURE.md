@@ -1,99 +1,70 @@
-# Storage Architecture: Hybrid PVC + MinIO S3
+# Storage Architecture: Hybrid PVC and MinIO S3
 
 ## Overview
 
-The Clinical MLOps Platform uses a **hybrid storage architecture** that mirrors production cloud environments:
+The Clinical MLOps platform splits persistence across two storage tiers:
 
-- **Block Storage (PVCs)**: For databases requiring ACID guarantees and low-latency access
-- **Object Storage (MinIO/S3)**: For large files, artifacts, logs, and distributed data
+- **Block storage (Kubernetes PVCs)**: Used by databases, caches, and message brokers that require low latency, high IOPS, and transactional filesystem semantics.
+- **Object storage (MinIO S3)**: Used for large artifacts, parquet datasets, task logs, and backups.
 
-This approach provides:
-- ✅ **Cost efficiency**: Object storage is cheaper for large, infrequently accessed data
-- ✅ **Scalability**: Unlimited storage without provisioning volumes
-- ✅ **Durability**: Built-in replication and versioning
-- ✅ **Cloud-native**: Easy migration to AWS S3, Azure Blob, or GCP Cloud Storage
+This separation keeps fixed-size PVCs small while allowing S3-compatible tools and services to target either MinIO locally or managed object storage (AWS S3, Azure Blob, GCS) by changing endpoint configuration.
 
----
+## Storage Tiers
 
-## Storage Strategy
+### Block Storage (PVCs)
 
-### 🔵 **Block Storage (PVCs)** - Keep on Fast Disks
+Used for stateful services requiring low latency (<1ms), high IOPS, and ACID or sequential disk writes.
 
-Used for services requiring:
-- Low latency (<1ms)
-- High IOPS
-- ACID transactions
-- Sequential write performance
-
-**Services**:
 | Service | Storage Type | Size | Purpose |
-|---------|-------------|------|---------|
-| **PostgreSQL (MLflow)** | PVC | 10Gi | Experiment metadata, model registry |
-| **PostgreSQL (Airflow)** | PVC | 10Gi | DAG state, task instances |
-| **Redis** | PVC | 5Gi | Online features, prediction cache |
-| **Kafka** | PVC | 20Gi | Message queue, event streaming |
-| **Zookeeper** | PVC | 5Gi | Kafka coordination |
+|---------|--------------|------|---------|
+| PostgreSQL (MLflow) | PVC | 10Gi | Experiment metadata, model registry |
+| PostgreSQL (Airflow) | PVC | 10Gi | DAG state, task instances |
+| Redis | PVC | 5Gi | Online features, prediction cache |
+| Kafka | PVC | 20Gi | Message queue, event streaming |
+| Zookeeper | PVC | 5Gi | Kafka coordination |
 
-**Total PVC Storage**: ~50Gi
+Total PVC allocation: 50Gi.
 
----
+### Object Storage (MinIO S3)
 
-### 🟢 **Object Storage (MinIO/S3)** - Use for Everything Else
+Used for large files (>1MB), write-once/read-many data, shared pod access, and bucket versioning.
 
-Used for:
-- Large files (>1MB)
-- Write-once, read-many patterns
-- Archival and long-term retention
-- Distributed access
-- Versioning and immutability
+| Data Type | MinIO Bucket | Purpose | Lifecycle / Retention |
+|-----------|--------------|---------|-----------------------|
+| MLflow Artifacts | `mlflow-artifacts` | Model files, plots, metrics | Indefinite |
+| Model Artifacts | `model-artifacts` | Model versions | 90 days |
+| Airflow Logs | `airflow-logs` | Task execution logs | 30 days |
+| Feature Store | `feature-store` | Offline features (parquet) | 30 days |
+| Training Data | `training-data` | Historical datasets | 90 days |
+| Backups | `backups` | PostgreSQL dumps, volume snapshots | 30 days |
+| Kubernetes Volumes | `kubernetes-volumes` | CSI-provisioned volumes | Varies |
 
-**Services & Data**:
-| Data Type | MinIO Bucket | Purpose | Retention |
-|-----------|--------------|---------|-----------|
-| **MLflow Artifacts** | `mlflow-artifacts` | Model files, plots, metrics | Indefinite |
-| **Model Artifacts** | `model-artifacts` | Production models, versions | 90 days |
-| **Airflow Logs** | `airflow-logs` | Task execution logs | 30 days |
-| **Feature Store** | `feature-store` | Offline features (parquet) | 30 days |
-| **Training Data** | `training-data` | Historical datasets | 90 days |
-| **Backups** | `backups` | PostgreSQL dumps, volume snapshots | 30 days |
-| **Kubernetes Volumes** | `kubernetes-volumes` | CSI-provisioned volumes | Varies |
-
-**Total S3 Storage**: Unlimited (auto-scaling)
-
----
+Bucket creation and lifecycle rules are automated by `scripts/setup-minio-storage.sh`.
 
 ## Implementation Details
 
-### MinIO Configuration
+### MinIO Service Endpoints
 
-MinIO runs as a Kubernetes service providing S3-compatible object storage:
+MinIO runs in Kubernetes as an S3-compatible object store:
 
-```yaml
-# MinIO Service
-Service: minio.clinical-mlops.svc.cluster.local:9000
-Console: minio.clinical-mlops.svc.cluster.local:9001
-Credentials: Stored in minio-credentials Secret
+```text
+API:         minio.clinical-mlops.svc.cluster.local:9000
+Console:     minio.clinical-mlops.svc.cluster.local:9001
+Credentials: minio-credentials Kubernetes Secret
 ```
 
-**Buckets Created**:
+Verify buckets with the MinIO client (`mc`):
+
 ```bash
 mc ls myminio/
-[2025-01-28] mlflow-artifacts/
-[2025-01-28] model-artifacts/
-[2025-01-28] airflow-logs/
-[2025-01-28] feature-store/
-[2025-01-28] training-data/
-[2025-01-28] backups/
-[2025-01-28] kubernetes-volumes/
 ```
 
----
+### Service Integrations
 
-### Service-Specific Integrations
+#### 1. MLflow (S3 Artifact Storage)
 
-#### 1. **MLflow** - S3 Artifact Storage
+Manifest: `kubernetes-manifests/ml-pipeline/mlflow-s3.yaml`
 
-**Configuration**:
 ```yaml
 env:
 - name: MLFLOW_S3_ENDPOINT_URL
@@ -107,24 +78,17 @@ env:
       key: accessKey
 ```
 
-**Storage Flow**:
+Data flow:
+
+```text
+Experiment logged -> PostgreSQL (run metadata)
+                  -> MinIO s3://mlflow-artifacts/ (models, plots, files)
 ```
-Experiment Logged → PostgreSQL (metadata)
-                  ↓
-Model Artifacts → MinIO s3://mlflow-artifacts/
-```
 
-**Benefits**:
-- Unlimited artifact storage
-- No PVC size constraints
-- Automatic versioning
-- Easy sharing across experiments
+#### 2. Airflow (S3 Remote Logging)
 
----
+Manifest: `kubernetes-manifests/orchestration/airflow-s3-logs.yaml`
 
-#### 2. **Airflow** - S3 Remote Logging
-
-**Configuration**:
 ```yaml
 env:
 - name: AIRFLOW__LOGGING__REMOTE_LOGGING
@@ -133,26 +97,16 @@ env:
   value: "s3://airflow-logs"
 ```
 
-**Storage Flow**:
-```
-Task Execution → Logs written locally
-              ↓
-              Upload to MinIO s3://airflow-logs/
-              ↓
-              Delete local logs (retention: 7 days)
+Data flow:
+
+```text
+Task execution -> local log write -> upload to s3://airflow-logs/ -> local cleanup
 ```
 
-**Benefits**:
-- Long-term log retention (30 days)
-- No log volume growth on pods
-- Centralized log storage
-- Query logs from any webserver replica
+#### 3. Feature Store (S3 Offline Store)
 
----
+Manifest: `kubernetes-manifests/feature-engineering/feature-store-s3.yaml`
 
-#### 3. **Feature Store** - S3 Feature Storage
-
-**Configuration**:
 ```yaml
 env:
 - name: FEATURE_STORE_TYPE
@@ -163,24 +117,17 @@ env:
   value: "s3://feature-store/offline/"
 ```
 
-**Storage Flow**:
+Data flow:
+
+```text
+Feature engineering job -> Parquet files in s3://feature-store/offline/
+                        -> Online features cached in Redis
 ```
-Feature Engineering Job → Parquet files → s3://feature-store/offline/
-                                       ↓
-                                       Online Features → Redis (cache)
-```
 
-**Benefits**:
-- Scalable parquet storage
-- Point-in-time feature retrieval
-- Easy feature sharing across teams
-- Columnar storage efficiency
+#### 4. Model Serving (S3 Model Download)
 
----
+Manifest: `kubernetes-manifests/ml-pipeline/model-serving-s3.yaml`
 
-#### 4. **Model Serving** - S3 Model Loading
-
-**Configuration**:
 ```yaml
 initContainers:
 - name: download-model
@@ -189,26 +136,16 @@ initContainers:
   - mc mirror minio/model-artifacts/production/latest /models/
 ```
 
-**Storage Flow**:
-```
-Training → Model Saved → s3://model-artifacts/production/v1.2.3
-                       ↓
-Pod Starts → Download from S3 → /models/ (emptyDir)
-          ↓
-          Model Loaded in Memory
+Data flow:
+
+```text
+Training -> s3://model-artifacts/production/<version>
+Pod start -> initContainer copies model to /models/ (emptyDir) -> main container loads model
 ```
 
-**Benefits**:
-- No PVC needed per pod
-- Fast pod startup with cached downloads
-- Easy model rollback (change S3 path)
-- Automatic model updates (CronJob sync)
+## Optional S3 CSI StorageClass
 
----
-
-## Storage Class (Optional CSI Driver)
-
-For advanced use cases, you can use the **S3 CSI Driver** to mount MinIO buckets as Kubernetes volumes:
+`kubernetes-manifests/infrastructure/minio-storage-class.yaml` defines a `StorageClass` (`minio-s3`) using the `ru.yandex.s3.csi` provisioner and `geesefs` mounter backed by the `kubernetes-volumes` bucket:
 
 ```yaml
 apiVersion: storage.k8s.io/v1
@@ -221,260 +158,99 @@ parameters:
   mounter: geesefs
 ```
 
-**Use Cases**:
-- Legacy applications expecting file systems
-- High-throughput read operations
-- Shared volumes across multiple pods
+Use CSI mounts only when a workload requires a POSIX filesystem interface. Direct S3 API access is simpler and has lower overhead for MLflow, Airflow, feature stores, and model downloads.
 
-**Note**: For most use cases, **direct S3 API integration is preferred** over CSI mounts for performance and simplicity.
+## Illustrative Cloud Cost Comparison (500GB)
 
----
+Using typical cloud unit rates ($0.10/GB-month for block storage, $0.023/GB-month for standard object storage):
 
-## Cost Comparison
+- **All block PVCs (500GB)**: `500 x $0.10 = $50.00/month`
+- **Hybrid (50GB PVC + 450GB S3)**: `(50 x $0.10) + (450 x $0.023) = $5.00 + $10.35 = $15.35/month`
 
-### Scenario: 500GB of Data
+## Migration from Docker Compose Volumes
 
-#### Option 1: All PVCs (Traditional)
-```
-500GB PVC × $0.10/GB/month = $50/month
-+ Provisioning overhead
-+ Manual scaling
-```
+In Docker Compose, artifacts and logs use named volumes (`mlflow-artifacts`, `airflow-logs`, `feature-data`, `model-cache`). In the Kubernetes S3 manifests, those mounts are replaced by environment variables pointing to MinIO (`http://minio:9000`) and the target bucket paths (`s3://mlflow-artifacts`, `s3://airflow-logs`, `s3://feature-store`, `s3://model-artifacts`).
 
-#### Option 2: Hybrid (Our Approach)
-```
-50GB PVCs (databases) × $0.10/GB = $5/month
-450GB S3 (artifacts) × $0.023/GB = $10.35/month
-Total: $15.35/month (70% cost savings)
-```
+## Backup and Restore
 
----
+Backup schedules and CronJobs are defined in `kubernetes-manifests/production/backup-restore.yaml` and `kubernetes-manifests/storage/backup-cronjob.yaml`.
 
-## Migration from Docker Compose
+### PVC Snapshots with Velero
 
-### Before (Docker Compose)
-```yaml
-volumes:
-  mlflow-artifacts:
-  airflow-logs:
-  feature-data:
-  model-cache:
-```
-
-### After (Kubernetes + MinIO)
-```yaml
-# No volumes needed - all in S3
-env:
-- MLFLOW_S3_ENDPOINT_URL: http://minio:9000
-- AIRFLOW_REMOTE_LOGGING: s3://airflow-logs
-- FEATURE_STORE_PATH: s3://feature-store
-- MODEL_BUCKET: s3://model-artifacts
-```
-
----
-
-## Disaster Recovery
-
-### Backup Strategy
-
-**PVC Backups** (Velero):
 ```bash
-# Automated daily snapshots
 velero schedule create daily-pvc \
   --schedule="0 2 * * *" \
   --include-namespaces=clinical-mlops \
   --snapshot-volumes
-```
 
-**S3 Backups** (MinIO Replication):
-```yaml
-# Mirror to offsite S3
-mc mirror minio/mlflow-artifacts s3://backup-bucket/mlflow-artifacts/
-mc mirror minio/model-artifacts s3://backup-bucket/model-artifacts/
-```
-
-### Restore Procedures
-
-**PVC Restore**:
-```bash
+# Restore from a named backup
 velero restore create --from-backup daily-pvc-20250128
 ```
 
-**S3 Restore**:
+### S3 Bucket Mirroring with MinIO Client
+
 ```bash
+# Back up to offsite S3
+mc mirror minio/mlflow-artifacts s3://backup-bucket/mlflow-artifacts/
+mc mirror minio/model-artifacts s3://backup-bucket/model-artifacts/
+
+# Restore from offsite S3
 mc mirror s3://backup-bucket/mlflow-artifacts/ minio/mlflow-artifacts/
 ```
 
----
+## Tuning Guidelines
 
-## Performance Tuning
-
-### MLflow Artifact Storage
-- ✅ Use multipart uploads for large files (>5MB)
-- ✅ Enable client-side caching
-- ✅ Parallelize downloads
-
-### Airflow Remote Logging
-- ✅ Batch log uploads (every 5 minutes)
-- ✅ Compress logs before upload (gzip)
-- ✅ Use lifecycle policies for old logs
-
-### Feature Store
-- ✅ Partition parquet by date
-- ✅ Use columnar compression (snappy)
-- ✅ Cache frequently accessed features in Redis
-
----
+- **MLflow**: Use multipart uploads for files larger than 5MB and cache downloaded artifacts locally when reusing models.
+- **Airflow**: Compress task logs and apply bucket lifecycle rules for log expiration.
+- **Feature Store**: Partition parquet files by date, use snappy compression, and keep hot lookup features in Redis.
 
 ## Monitoring
 
-### S3 Metrics (Prometheus)
-```yaml
-# MinIO exports metrics at /minio/v2/metrics/cluster
-- minio_s3_requests_total
-- minio_s3_traffic_sent_bytes
-- minio_bucket_usage_total_bytes
-```
+MinIO exposes Prometheus metrics at `/minio/v2/metrics/cluster` (scraped by `minio-metrics` in `kubernetes-manifests/observability/service-monitors.yaml`):
 
-### Storage Dashboards
-- **MinIO Dashboard**: Storage usage, request rates, errors
-- **PVC Dashboard**: Volume usage, IOPS, latency
-- **Cost Dashboard**: Storage costs by type
-
----
+- `minio_s3_requests_total`
+- `minio_s3_traffic_sent_bytes`
+- `minio_bucket_usage_total_bytes`
 
 ## Security
 
-### Access Control
-- **MinIO**: Bucket policies with least-privilege access
-- **PVCs**: RBAC permissions, pod security policies
+- Configure bucket access policies per bucket (`scripts/setup-minio-storage.sh` keeps `airflow-logs`, `feature-store`, `training-data`, `backups`, and `kubernetes-volumes` private and enables versioning on `mlflow-artifacts`, `model-artifacts`, and `backups`).
+- Store MinIO keys in Kubernetes Secrets (`minio-credentials`), not plaintext manifests.
+- Enable TLS for S3 API traffic and server-side encryption (AES-256) when deploying outside local Kind clusters.
 
-### Encryption
-- **At Rest**: MinIO encryption (AES-256)
-- **In Transit**: TLS for S3 API calls
+## Usage Guidelines
 
-### Compliance (HIPAA)
-- Audit logging enabled for all S3 operations
-- Immutable backups (WORM mode)
-- Access logs retained for 7 years
-
----
-
-## Best Practices
-
-### ✅ DO
-- Use S3 for large files (>1MB)
-- Use PVCs for databases
-- Enable versioning on critical buckets
-- Set lifecycle policies for old data
-- Monitor storage costs
-
-### ❌ DON'T
-- Store small files (<100KB) in S3 (high overhead)
-- Use S3 for high-frequency writes (use Redis/Kafka)
-- Mount S3 as filesystem unless necessary
-- Store secrets in S3 without encryption
-
----
+Use PVCs for databases, caches, and message queues. Use S3 for files larger than 1MB, model artifacts, datasets, logs, and backups. Avoid storing high volumes of tiny files (<100KB) or high-frequency random writes in S3, and avoid mounting S3 as a POSIX filesystem unless required.
 
 ## Quick Reference
 
-### MinIO CLI Commands
+### MinIO Client Commands
+
 ```bash
-# List buckets
 mc ls myminio/
-
-# Copy file to S3
 mc cp model.pkl myminio/model-artifacts/
-
-# Mirror directory
 mc mirror ./models/ myminio/model-artifacts/
-
-# Set bucket policy
 mc anonymous set download myminio/mlflow-artifacts
 ```
 
-### Environment Variables
+### Common Environment Variables
+
 ```yaml
-# S3 endpoint
 AWS_ENDPOINT_URL: http://minio:9000
 S3_ENDPOINT: http://minio:9000
-
-# Credentials
 AWS_ACCESS_KEY_ID: <from secret>
 AWS_SECRET_ACCESS_KEY: <from secret>
-
-# Region
 AWS_DEFAULT_REGION: us-east-1
 ```
 
----
+## Cloud Migration to AWS S3
 
-## Cloud Migration Path
-
-When migrating to AWS/Azure/GCP:
-
-**Step 1**: Change endpoint
-```yaml
-# From:
-AWS_ENDPOINT_URL: http://minio:9000
-
-# To:
-AWS_ENDPOINT_URL: https://s3.us-east-1.amazonaws.com
-```
-
-**Step 2**: Update credentials
-```yaml
-# Use IAM roles instead of static keys
-serviceAccount:
-  annotations:
-    eks.amazonaws.com/role-arn: arn:aws:iam::123:role/ml-service
-```
-
-**Step 3**: Migrate data
-```bash
-mc mirror minio/mlflow-artifacts/ s3://aws-mlflow-artifacts/
-```
-
-**No code changes required!** ✨
-
----
+1. Replace `AWS_ENDPOINT_URL` (`http://minio:9000`) with the AWS S3 endpoint (or omit it to use the SDK default).
+2. Switch static credentials to IAM roles for service accounts (IRSA) using a `ServiceAccount` annotation (`eks.amazonaws.com/role-arn`).
+3. Sync existing objects with `mc mirror minio/mlflow-artifacts/ s3://<target-bucket>/`.
 
 ## LocalStack Integration
 
-The platform integrates **LocalStack** for AWS services beyond S3:
+MinIO handles S3 object storage while LocalStack emulates other AWS services for local development (SQS, SNS, DynamoDB, Secrets Manager, CloudWatch Logs, Kinesis, EventBridge, SSM).
 
-### Services Provided
-- **SQS**: Message queues for async processing
-- **SNS**: Pub/sub notifications and alerts
-- **DynamoDB**: NoSQL for model metadata, feature registry
-- **Secrets Manager**: Secure credential storage
-- **CloudWatch Logs**: Centralized logging
-- **Kinesis**: Real-time event streaming
-- **EventBridge**: Scheduled tasks and events
-- **SSM**: Parameter store for configuration
-
-### Why LocalStack + MinIO?
-- **MinIO**: Production-ready S3 (high performance, same API)
-- **LocalStack**: Other AWS services for development/testing
-- **Best of both**: Production S3 + full AWS ecosystem
-- **Cloud-ready**: Easy migration to AWS
-
-See: [LocalStack Integration Guide](localstack/LOCALSTACK_INTEGRATION.md)
-
----
-
-## Summary
-
-| Component | Storage Type | Why |
-|-----------|-------------|-----|
-| PostgreSQL | PVC | Low latency, ACID |
-| Redis | PVC | High IOPS |
-| Kafka | PVC | Sequential writes |
-| MLflow Artifacts | S3 | Large files, versioning |
-| Airflow Logs | S3 | Long-term retention |
-| Feature Store | S3 | Scalable parquet storage |
-| Model Artifacts | S3 | Unlimited model versions |
-| Backups | S3 | Durable offsite storage |
-
-**Result**: Production-ready, cost-efficient, cloud-native storage architecture! 🎉
+See [LocalStack Integration Guide](localstack/LOCALSTACK_INTEGRATION.md).

@@ -24,16 +24,16 @@ run_check() {
     echo -n "  Testing: $test_name ... "
     
     if eval "$command" > /dev/null 2>&1; then
-        echo -e "${GREEN}✓ PASS${NC}"
+        echo -e "${GREEN}[OK] PASS${NC}"
         ((CHECKS_PASSED++))
         return 0
     else
         if [ "$is_warning" = true ]; then
-            echo -e "${YELLOW}⚠ WARNING${NC}"
+            echo -e "${YELLOW}[WARN] WARNING${NC}"
             ((CHECKS_WARNING++))
             return 1
         else
-            echo -e "${RED}✗ FAIL${NC}"
+            echo -e "${RED}[FAIL]${NC}"
             ((CHECKS_FAILED++))
             return 1
         fi
@@ -133,7 +133,7 @@ check_redis() {
     echo ""
 }
 
-# --- Comprehensive Infrastructure Health Check ---
+# --- Full Infrastructure Health Check ---
 
 run_infrastructure_health_checks() {
     print_header "Infrastructure Health Checks"
@@ -159,18 +159,18 @@ run_infrastructure_health_checks() {
     
     # Determine overall status
     if [ $CHECKS_FAILED -eq 0 ] && [ $CHECKS_WARNING -eq 0 ]; then
-        echo -e "${GREEN}✓ Infrastructure is perfectly healthy!${NC}"
+        echo -e "${GREEN}[OK] Infrastructure is healthy${NC}"
         return 0
     elif [ $CHECKS_FAILED -eq 0 ]; then
-        echo -e "${YELLOW}⚠ Infrastructure is operational with some warnings${NC}"
+        echo -e "${YELLOW}[WARN] Infrastructure is operational with some warnings${NC}"
         return 0
     else
-        echo -e "${RED}✗ Infrastructure has issues that need attention${NC}"
+        echo -e "${RED}[FAIL] Infrastructure has issues that need attention${NC}"
         echo ""
         echo "Suggestions:"
-        echo "  • Check logs: docker compose logs <service>"
-        echo "  • Restart services: ./scripts/infrastructure/manage.sh --restart"
-        echo "  • Rebuild: ./scripts/infrastructure/manage.sh --rebuild"
+        echo "  - Check logs: docker compose logs <service>"
+        echo "  - Restart services: ./scripts/infrastructure/manage.sh --restart"
+        echo "  - Rebuild: ./scripts/infrastructure/manage.sh --rebuild"
         return 1
     fi
 }
@@ -184,9 +184,9 @@ quick_infrastructure_status() {
     
     for service in $services; do
         if check_service_running "$service"; then
-            echo -e "  ${GREEN}✓${NC} $service"
+            echo -e "  ${GREEN}[OK]${NC} $service"
         else
-            echo -e "  ${RED}✗${NC} $service"
+            echo -e "  ${RED}[FAIL]${NC} $service"
         fi
     done
     

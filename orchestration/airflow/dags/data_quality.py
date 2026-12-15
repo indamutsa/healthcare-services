@@ -1,6 +1,6 @@
 """
 Data Quality Monitoring DAG
-Continuous monitoring of clinical data quality and integrity
+Simulated clinical data quality checks
 """
 
 from datetime import datetime, timedelta
@@ -71,7 +71,7 @@ def detect_anomalies():
 
 
 def generate_quality_report():
-    """Generate comprehensive data quality report"""
+    """Generate a data quality report"""
     print("Generating quality report...")
     # Simulate report generation
     return {
@@ -108,7 +108,7 @@ default_args = {
 with DAG(
     'data_quality_monitoring',
     default_args=default_args,
-    description='Continuous monitoring of clinical data quality and integrity',
+    description='Simulated clinical data quality checks',
     schedule_interval=timedelta(hours=4),  # Run every 4 hours
     catchup=False,
     tags=['clinical_trials', 'data_quality', 'monitoring'],

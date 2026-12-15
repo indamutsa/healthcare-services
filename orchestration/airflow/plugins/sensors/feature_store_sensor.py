@@ -37,7 +37,7 @@ class FeatureStoreSensor(BaseOperator):
         feature_names: List[str],
         store_type: str = "online",  # "online" or "offline"
         min_entities: int = 100,
-        max staleness_minutes: int = 60,
+        max_staleness_minutes: int = 60,
         poke_interval: int = 120,
         timeout: int = 3600,
         feature_store_conn_id: str = "redis_features",
@@ -74,7 +74,7 @@ class FeatureStoreSensor(BaseOperator):
                         if store_status["staleness_minutes"] <= self.max_staleness_minutes:
                             missing_features = store_status["missing_features"]
                             if not missing_features:
-                                self.log.info("All required features are available and fresh!")
+                                self.log.info("All required features are available and fresh")
                                 self.log.info(f"Entity count: {store_status['entity_count']}")
                                 self.log.info(f"Last updated: {store_status['last_updated']}")
                                 return store_status

@@ -41,7 +41,7 @@ def create_spark_session(app_name: str = "ClinicalMLOps") -> SparkSession:
     # Set log level
     spark.sparkContext.setLogLevel("WARN")
     
-    print(f"✓ Created SparkSession: {app_name}")
+    print(f"[OK] Created SparkSession: {app_name}")
     print(f"  S3 Endpoint: {s3_endpoint}")
     print(f"  Spark UI: http://<driver-ip>:4040")
     

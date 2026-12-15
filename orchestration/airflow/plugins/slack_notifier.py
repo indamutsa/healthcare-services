@@ -77,8 +77,7 @@ class KafkaTopicMonitorOperator(BaseOperator):
     
     def _monitor_topic(self, topic: str) -> Dict[str, Any]:
         """Monitor a single Kafka topic"""
-        # Simulate topic monitoring
-        # In production, this would use kafka-python or confluent-kafka
+        # Use fixture values for the topic and consumer group.
         issues = []
         
         # Check topic exists
@@ -155,8 +154,7 @@ class KafkaConsumerLagSensor(BaseOperator):
     
     def _get_consumer_lag(self) -> int:
         """Get current consumer lag"""
-        # Simulate consumer lag check
-        # In production, this would query Kafka consumer metrics
+        # Return a sample consumer lag.
         return 50  # Simulated lag
 
 
@@ -216,8 +214,7 @@ class KafkaDataValidatorOperator(BaseOperator):
     
     def _sample_messages(self) -> List[Dict]:
         """Sample messages from Kafka topic"""
-        # Simulate message sampling
-        # In production, this would consume messages from Kafka
+        # Generate sample messages without reading from Kafka.
         return [
             {
                 "patient_id": "P001",

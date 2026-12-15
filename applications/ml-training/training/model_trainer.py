@@ -106,7 +106,7 @@ class ModelTrainer:
             # Store results
             self.results['logistic_regression'] = val_metrics
             
-            print(f"✓ Logistic Regression - Val AUC: {val_metrics['roc_auc']:.4f}")
+            print(f"[OK] Logistic Regression - Val AUC: {val_metrics['roc_auc']:.4f}")
     
     def _train_random_forest(
         self, X_train, X_val, X_test, y_train, y_val, y_test
@@ -147,7 +147,7 @@ class ModelTrainer:
             # Store results
             self.results['random_forest'] = val_metrics
             
-            print(f"✓ Random Forest - Val AUC: {val_metrics['roc_auc']:.4f}")
+            print(f"[OK] Random Forest - Val AUC: {val_metrics['roc_auc']:.4f}")
     
     def _train_xgboost(
         self, X_train, X_val, X_test, y_train, y_val, y_test
@@ -208,7 +208,7 @@ class ModelTrainer:
             # Store results
             self.results['xgboost'] = val_metrics
             
-            print(f"✓ XGBoost - Val AUC: {val_metrics['roc_auc']:.4f}")
+            print(f"[OK] XGBoost - Val AUC: {val_metrics['roc_auc']:.4f}")
     
     def _train_neural_network(
         self, X_train, X_val, X_test, y_train, y_val, y_test
@@ -252,4 +252,4 @@ class ModelTrainer:
             # Store results
             self.results['neural_network'] = val_metrics
             
-            print(f"✓ Neural Network - Val AUC: {val_metrics['roc_auc']:.4f}")
+            print(f"[OK] Neural Network - Val AUC: {val_metrics['roc_auc']:.4f}")

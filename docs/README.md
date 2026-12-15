@@ -1,52 +1,26 @@
-# Documentation Index
+# Documentation
 
-**Status:** Levels 0–7 and 9 are implemented; Level 8 is planned.
+## Architecture and requirements
 
-## `docs/api/` — Service API and data generation notes
-- [clinical-gateway-api.md](api/clinical-gateway-api.md) — Maven dependency setup and run notes for `clinical-data-gateway`.
-- [data-generation.md](api/data-generation.md) — CLI argument reference for synthetic clinical data generation.
+- [System architecture](architecture/system-overview.md)
+- [Clinical trial adverse-event prediction requirements](product-requirement/clinical_mlops_prd.md)
+- [Pipeline manager design](product-requirement/ARCHITECTURE_PLAN.md), [component interfaces](product-requirement/COMPONENT_DESIGN.md) and [implementation roadmap](product-requirement/IMPLEMENTATION_ROADMAP.md)
+- [Feature store design](product-requirement/feature-store.md) and [MLOps concepts](product-requirement/mlops_crash_course.md)
 
-## `docs/architecture/` — System architecture documentation
-- [system-overview.md](architecture/system-overview.md) — Complete platform architecture, service access points, and compose reference.
+## Local operation
 
-## `docs/debug-ui/` — Web UI access and service inspection guides
-- [access-guide.md](debug-ui/access-guide.md) — Dashboard URLs, Kafka and MinIO verification steps, and inspection scripts.
-- [inspect-commands.md](debug-ui/inspect-commands.md) — Docker Compose inspection command reference.
+- [Pipeline manager](manage-pipeline/README.md), [feature and model commands](manage-pipeline/LEVEL_BASED_MANAGEMENT_GUIDE.md) and [legacy command migration](product-requirement/QUICK_REFERENCE.md)
+- [Compose lifecycle](deployment/docker-setup.md) and [Compose inspection](debug-ui/inspect-commands.md)
+- [Kafka topic inspection](deployment/kafka.md), [Kafka producer](deployment/process.md) and [Kafka and MinIO UI checks](debug-ui/access-guide.md)
+- [Spark setup](product-requirement/spark_setup_instructions.md), [MLflow setup](deployment/mlflow_setup.md) and [Airflow setup](deployment/airflow_setup.md)
 
-## `docs/deployment/` — Container and component deployment references
-- [docker-setup.md](deployment/docker-setup.md) — Docker container and image management cheat sheet.
-- [kafka.md](deployment/kafka.md) — Kafka topic, offset, and consumer verification checklist.
-- [process.md](deployment/process.md) — Example command for running the Kafka producer container.
+## APIs
 
-## `docs/manage-pipeline/` — Level-based pipeline management guides
-- [ARCHITECTURE_DIAGRAM.txt](manage-pipeline/ARCHITECTURE_DIAGRAM.txt) — ASCII diagram of level dependencies and `pipeline-manager.sh` workflows.
-- [LEVEL_BASED_MANAGEMENT_GUIDE.md](manage-pipeline/LEVEL_BASED_MANAGEMENT_GUIDE.md) — Detailed level-based management guide and service access points.
-- [QUICK_REFERENCE.txt](manage-pipeline/QUICK_REFERENCE.txt) — Quick reference card for level commands and access URLs.
-- [README.md](manage-pipeline/README.md) — Overview and quick start for level-based pipeline management.
-- [SETUP_CHECKLIST.txt](manage-pipeline/SETUP_CHECKLIST.txt) — Step-by-step setup and verification checklist.
-- [useful-commands.md](manage-pipeline/useful-commands.md) — Quick container status filter snippet.
+- [Clinical Data Gateway](api/clinical-gateway-api.md), [Lab Results Processor](api/lab-processor-api.md) and [synthetic REST generator](api/data-generation.md)
+- [Clinical RAG API and MCP tools](../applications/clinical-rag/README.md)
 
-## `docs/product-requirement/` — PRDs, planning docs, and design references
-- [ARCHITECTURE_PLAN.md](product-requirement/ARCHITECTURE_PLAN.md) — Modularization plan for the pipeline management scripts.
-- [COMPONENT_DESIGN.md](product-requirement/COMPONENT_DESIGN.md) — Component interaction and orchestration data flow design.
-- [EXECUTIVE_SUMMARY.md](product-requirement/EXECUTIVE_SUMMARY.md) — Executive overview of the modularized pipeline plan.
-- [IMPLEMENTATION_ROADMAP.md](product-requirement/IMPLEMENTATION_ROADMAP.md) — Phased implementation roadmap and milestones.
-- [QUICK_REFERENCE.md](product-requirement/QUICK_REFERENCE.md) — Command migration reference and operational patterns.
-- [clinical_mlops_prd.md](product-requirement/clinical_mlops_prd.md) — Product requirements document for adverse event prediction.
-- [complete_architecture_summary.md](product-requirement/complete_architecture_summary.md) — End-to-end platform architecture summary and access table.
-- [feature-store.md](product-requirement/feature-store.md) — Offline (MinIO) and online (Redis) feature store design.
-- [mlops_crash_course.md](product-requirement/mlops_crash_course.md) — Healthcare MLOps interview preparation walkthrough.
-- [spark_setup_instructions.md](product-requirement/spark_setup_instructions.md) — Spark processor setup, job execution, and validation steps.
+## Verification and troubleshooting
 
-## `docs/runbooks/` — Operational runbooks
-
-## `docs/testing/` — Pipeline testing guides
-- [LEVEL0-4_TEST_GUIDE.md](testing/LEVEL0-4_TEST_GUIDE.md) — Sequential validation guide for Levels 0 through 4.
-- [LEVEL4_MODEL_TRAINING_SERVING.md](testing/LEVEL4_MODEL_TRAINING_SERVING.md) — Level 4 model training and serving test guide.
-
-## `docs/troubleshooting/` — Debugging guides and issue fixes
-- [MLFLOW_ENHANCEMENTS.md](troubleshooting/MLFLOW_ENHANCEMENTS.md) — MLflow feature importance, ensemble, cross-validation, and data quality logging enhancements.
-- [MLFLOW_HEALTHCHECK_FIX.md](troubleshooting/MLFLOW_HEALTHCHECK_FIX.md) — Fix for `mlflow-server` container health check failures.
-- [common-issues.md](troubleshooting/common-issues.md) — Common pipeline issues and solutions.
-- [debug-examples.md](troubleshooting/debug-examples.md) — Usage examples for the `--debug-level` diagnostic flags.
-- [debug-system.md](troubleshooting/debug-system.md) — Guide to cascading debug levels in `pipeline-manager.sh`.
+- [Levels 0–4 verification](testing/LEVEL0-4_TEST_GUIDE.md) and [model training and serving](testing/LEVEL4_MODEL_TRAINING_SERVING.md)
+- [Diagnostic levels](troubleshooting/debug-system.md), [debugging examples](troubleshooting/debug-examples.md) and [common pipeline issues](troubleshooting/common-issues.md)
+- [Airflow DAG catalog](../orchestration/AIRFLOW_TASKS_CATALOG.md)

@@ -17,15 +17,15 @@ run_feature_engineering_check() {
     echo -n "  Testing: $test_name ... "
 
     if eval "$command" > /dev/null 2>&1; then
-        echo -e "${GREEN}✓ PASS${NC}"
+        echo -e "${GREEN}[OK] PASS${NC}"
         ((FEATURE_ENGINEERING_CHECKS_PASSED++))
         return 0
     else
         if [ "$is_warning" = true ]; then
-            echo -e "${YELLOW}⚠ WARNING${NC}"
+            echo -e "${YELLOW}[WARN] WARNING${NC}"
             ((FEATURE_ENGINEERING_CHECKS_WARNING++))
         else
-            echo -e "${RED}✗ FAIL${NC}"
+            echo -e "${RED}[FAIL]${NC}"
             ((FEATURE_ENGINEERING_CHECKS_FAILED++))
         fi
         return 1
@@ -80,13 +80,13 @@ run_feature_engineering_health_checks() {
     echo ""
 
     if [ $FEATURE_ENGINEERING_CHECKS_FAILED -eq 0 ] && [ $FEATURE_ENGINEERING_CHECKS_WARNING -eq 0 ]; then
-        echo -e "${GREEN}✓ Feature Engineering is fully operational${NC}"
+        echo -e "${GREEN}[OK] Feature Engineering is healthy${NC}"
         return 0
     elif [ $FEATURE_ENGINEERING_CHECKS_FAILED -eq 0 ]; then
-        echo -e "${YELLOW}⚠ Feature Engineering is operational with some warnings${NC}"
+        echo -e "${YELLOW}[WARN] Feature Engineering is operational with some warnings${NC}"
         return 0
     else
-        echo -e "${RED}✗ Feature Engineering has issues that need attention${NC}"
+        echo -e "${RED}[FAIL] Feature Engineering has issues that need attention${NC}"
         return 1
     fi
 }
@@ -98,9 +98,9 @@ quick_feature_engineering_status() {
 
     for service in ${LEVEL_SERVICES[3]}; do
         if check_service_running "$service"; then
-            echo -e "  ${GREEN}✓${NC} $service"
+            echo -e "  ${GREEN}[OK]${NC} $service"
         else
-            echo -e "  ${RED}✗${NC} $service"
+            echo -e "  ${RED}[FAIL]${NC} $service"
         fi
     done
 

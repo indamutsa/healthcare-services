@@ -194,7 +194,7 @@ class NeuralNetworkTrainer:
         # Load best model
         if best_model_state is not None:
             self.model.load_state_dict(best_model_state)
-            print(f"\n✓ Loaded best model from epoch {early_stopping.best_epoch}")
+            print(f"\n[OK] Loaded best model from epoch {early_stopping.best_epoch}")
         
         return self.model, history
     
@@ -315,7 +315,7 @@ class NeuralNetworkTrainer:
             'model_state_dict': self.model.state_dict(),
             'config': self.config
         }, path)
-        print(f"✓ Model saved to: {path}")
+        print(f"[OK] Model saved to: {path}")
     
     def load_model(self, path: str, input_dim: int):
         """Load model from disk."""
@@ -323,4 +323,4 @@ class NeuralNetworkTrainer:
         self.config = checkpoint['config']
         self.model = self.build_model(input_dim)
         self.model.load_state_dict(checkpoint['model_state_dict'])
-        print(f"✓ Model loaded from: {path}")
+        print(f"[OK] Model loaded from: {path}")

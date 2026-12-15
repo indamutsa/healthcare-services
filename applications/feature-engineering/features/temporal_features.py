@@ -1,6 +1,5 @@
 """
-Optimized Temporal Feature Generator
-Batches window aggregations to prevent excessive nested operations.
+Temporal features for patient measurements.
 """
 
 from pyspark.sql import DataFrame
@@ -14,16 +13,7 @@ from typing import Dict, List
 
 class TemporalFeatureGenerator:
     """
-    Optimized temporal feature generator that batches window operations.
-    
-    KEY OPTIMIZATION:
-    Instead of creating separate window operations for each metric+aggregation,
-    we batch all aggregations for the same window specification together.
-    
-    This reduces:
-    - 90+ nested window operations → 3 window operations
-    - Execution plan depth from 500+ → ~20
-    - Processing time by 10-100x
+    Batch aggregations that share a window specification into a single select.
     """
     
     def __init__(self, config: Dict):
@@ -40,7 +30,7 @@ class TemporalFeatureGenerator:
             'long': config['temporal_windows']['long']       # 86400s (24h)
         }
         
-        print(f"✓ Initialized Optimized TemporalFeatureGenerator")
+        print(f"[OK] Initialized TemporalFeatureGenerator")
         print(f"  Windows: 1h={self.windows['short']}s, 6h={self.windows['medium']}s, 24h={self.windows['long']}s")
     
     def generate_features(self, df: DataFrame) -> DataFrame:
@@ -59,7 +49,7 @@ class TemporalFeatureGenerator:
             DataFrame with added temporal features
         """
         print(f"\n{'='*60}")
-        print("Generating Temporal Features (Optimized)")
+        print("Generating temporal features")
         print(f"{'='*60}")
         
         # Get configuration
@@ -127,26 +117,25 @@ class TemporalFeatureGenerator:
                 *feature_expressions  # Add all new features at once
             )
             
-            print(f"    ✓ Generated {len(feature_expressions)} features")
+            print(f"    [OK] Generated {len(feature_expressions)} features")
         
         # Generate derived temporal features (if enabled)
         derived_config = self.config['feature_groups']['temporal_derived']
         if derived_config['enabled']:
             result_df = self._generate_derived_temporal_optimized(result_df, derived_config)
         
-        # Break lineage with cache to prevent execution plan from growing too large
-        # This is critical for production pipelines
+        # Reuse the computed columns across downstream actions.
         result_df = result_df.cache()
         
         total_features = self._count_total_features(vitals_config, derived_config)
-        print(f"\n  ✓ Generated {total_features} temporal features total")
-        print(f"  ✓ Lineage optimized with cache()")
+        print(f"\n  [OK] Generated {total_features} temporal features total")
+        print(f"  [OK] Cached temporal features")
         
         return result_df
     
     def _generate_derived_temporal_optimized(self, df: DataFrame, config: Dict) -> DataFrame:
         """
-        Generate temporal features for derived metrics (optimized).
+        Generate temporal features for derived metrics.
         
         Derived metrics include things like pulse_pressure, mean_arterial_pressure, etc.
         """
@@ -195,7 +184,7 @@ class TemporalFeatureGenerator:
             if feature_expressions:
                 result_df = result_df.select("*", *feature_expressions)
         
-        print(f"    ✓ Generated derived temporal features")
+        print(f"    [OK] Generated derived temporal features")
         return result_df
     
     def _get_window_label(self, seconds: int) -> str:
@@ -249,26 +238,3 @@ class TemporalFeatureGenerator:
                             features.append(f"{metric}_{agg_type}_{window_label}")
         
         return features
-
-
-# ============================================================================
-# PERFORMANCE COMPARISON
-# ============================================================================
-
-"""
-BEFORE (Nested Approach):
-- 6 metrics × 3 windows × 5 aggregations = 90 separate .withColumn() calls
-- Each builds on the previous → deeply nested execution plan
-- Execution plan depth: 500+ levels
-- Processing time: 10-30 minutes for small datasets
-- Memory: Frequent OOM errors
-
-AFTER (Batched Approach):
-- 3 window specifications (one per window size)
-- All aggregations applied together via .select()
-- Execution plan depth: ~20 levels
-- Processing time: 1-3 minutes for same datasets
-- Memory: Stable and predictable
-
-PERFORMANCE IMPROVEMENT: 10-100x faster depending on data volume
-"""

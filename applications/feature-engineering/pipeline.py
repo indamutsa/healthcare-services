@@ -45,7 +45,7 @@ class FeatureEngineeringPipeline:
         with open(config_path, 'r') as f:
             self.config = yaml.safe_load(f)
         
-        print(f"✓ Loaded configuration: {config_path}")
+        print(f"[OK] Loaded configuration: {config_path}")
         print(f"  Feature version: {self.config['feature_version']}")
         
         # Create Spark session
@@ -117,9 +117,9 @@ class FeatureEngineeringPipeline:
             if vitals_count == 0:
                 raise ValueError(f"No vitals data found for date {date}")
             
-            print(f"    ✓ Loaded {vitals_count:,} vital records")
+            print(f"    [OK] Loaded {vitals_count:,} vital records")
         except Exception as e:
-            print(f"    ✗ ERROR: {e}")
+            print(f"    [FAIL] {e}")
             raise ValueError(f"Failed to load vitals data: {e}")
         
         # Load adverse events (OPTIONAL)
@@ -128,9 +128,9 @@ class FeatureEngineeringPipeline:
         try:
             adverse_df = self.spark.read.parquet(adverse_path)
             adverse_count = adverse_df.count()
-            print(f"    ✓ Loaded {adverse_count:,} adverse event records")
+            print(f"    [OK] Loaded {adverse_count:,} adverse event records")
         except Exception as e:
-            print(f"    ⚠️  No adverse events found (optional)")
+            print(f"    [WARN] No adverse events found (optional)")
             adverse_df = None
         
         # Load lab results (OPTIONAL)
@@ -139,9 +139,9 @@ class FeatureEngineeringPipeline:
         try:
             labs_df = self.spark.read.parquet(labs_path)
             labs_count = labs_df.count()
-            print(f"    ✓ Loaded {labs_count:,} lab records")
+            print(f"    [OK] Loaded {labs_count:,} lab records")
         except Exception as e:
-            print(f"    ⚠️  No lab results found (optional)")
+            print(f"    [WARN] No lab results found (optional)")
             labs_df = None
         
         # Load medications (OPTIONAL)
@@ -150,9 +150,9 @@ class FeatureEngineeringPipeline:
         try:
             meds_df = self.spark.read.parquet(meds_path)
             meds_count = meds_df.count()
-            print(f"    ✓ Loaded {meds_count:,} medication records")
+            print(f"    [OK] Loaded {meds_count:,} medication records")
         except Exception as e:
-            print(f"    ⚠️  No medications found (optional)")
+            print(f"    [WARN] No medications found (optional)")
             meds_df = None
         
         return vitals_df, adverse_df, labs_df, meds_df
@@ -183,13 +183,13 @@ class FeatureEngineeringPipeline:
         if labs_df is not None:
             features_df = self.lab_gen.generate_features(features_df, labs_df)
         else:
-            print("\n⚠️  Skipping lab features (no data)")
+            print("\n[WARN] Skipping lab features (no data)")
         
         # 3. Medication features
         if meds_df is not None:
             features_df = self.med_gen.generate_features(features_df, meds_df)
         else:
-            print("\n⚠️  Skipping medication features (no data)")
+            print("\n[WARN] Skipping medication features (no data)")
         
         # 4. Patient context features
         features_df = self.context_gen.generate_features(features_df)
@@ -216,7 +216,7 @@ class FeatureEngineeringPipeline:
             DataFrame with labels
         """
         if adverse_df is None:
-            print("\n⚠️  No adverse events data - all labels set to 0")
+            print("\n[WARN] No adverse events data - all labels set to 0")
             return features_df.withColumn("adverse_event_24h", lit(0))
         
         print(f"\n{'='*60}")
@@ -246,8 +246,8 @@ class FeatureEngineeringPipeline:
         total_count = labeled_df.count()
         positive_rate = (positive_count / total_count * 100) if total_count > 0 else 0
         
-        print(f"  ✓ Positive labels: {positive_count:,} ({positive_rate:.2f}%)")
-        print(f"  ✓ Negative labels: {total_count - positive_count:,}")
+        print(f"  [OK] Positive labels: {positive_count:,} ({positive_rate:.2f}%)")
+        print(f"  [OK] Negative labels: {total_count - positive_count:,}")
         
         return labeled_df
     
@@ -323,7 +323,7 @@ class FeatureEngineeringPipeline:
         # Check if data exists
         print("Checking if silver data exists...")
         if not self.check_silver_data_exists(date):
-            print(f"\n✗ ERROR: No silver data found for {date}")
+            print(f"\n[FAIL] No silver data found for {date}")
             print("\nPossible solutions:")
             print("1. Run Spark streaming processor first:")
             print("   docker-compose logs spark-streaming")
@@ -334,7 +334,7 @@ class FeatureEngineeringPipeline:
             print("   http://localhost:9001")
             sys.exit(1)
         
-        print(f"✓ Silver data exists for {date}\n")
+        print(f"[OK] Silver data exists for {date}\n")
         
         try:
             # 1. Load silver data
@@ -363,7 +363,7 @@ class FeatureEngineeringPipeline:
             print(f"{'='*60}")
             print(f"Date: {date}")
             print(f"Duration: {duration:.2f} seconds")
-            print(f"Status: SUCCESS ✓")
+            print(f"[OK] Feature pipeline completed")
             print(f"Metadata: /app/data/feature_metadata.json")
             print(f"{'='*60}\n")
             

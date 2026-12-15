@@ -30,25 +30,16 @@ dag = DAG(
     'feature_engineering_schedule',
     default_args=default_args,
     description='Scheduled Feature Engineering Pipeline for Clinical Trials',
-    schedule_interval='@hourly',  # Run every hour - can be configured via Variables
+    schedule_interval='@hourly',
     catchup=False,
     tags=['mlops', 'feature-engineering', 'clinical-trials', 'automated'],
     doc_md="""
     ### Feature Engineering Scheduled Pipeline
     
-    This DAG automates the feature engineering process for clinical trial data:
-    
-    **Schedule**: Every hour (configurable via Airflow Variables)
-    **Source**: Raw clinical data from landing zone
-    **Output**: Processed features in feature store
-    **Monitoring**: Data quality checks and validation
-    
-    **Key Features:**
-    - Automated data quality validation
-    - Feature computation with clinical validation
-    - Incremental updates to feature store
-    - Comprehensive monitoring and alerting
-    - Rollback capability on failures
+    The hourly workflow checks a configured landing directory, invokes a
+    feature engineering container, and checks its output directory. It records
+    run status in a local metrics log. It requires a container that accepts the
+    command-line arguments used by the Docker task.
     """
 )
 
@@ -250,7 +241,7 @@ notify_success = BashOperator(
     bash_command="""
     echo "Feature engineering pipeline completed successfully"
     
-    # Send notification (placeholder - integrate with your notification system)
+    # Log a local notification.
     echo "NOTIFICATION: Feature Engineering Success - Run {{ run_id }} at {{ ts }}"
     
     # Log to monitoring system

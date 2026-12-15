@@ -1,15 +1,9 @@
 #!/usr/bin/env python3
 """
-Test script to verify temporal feature optimization.
+Compare nested and batched temporal window calculations on synthetic data.
 
 Usage:
     python test_optimization.py
-
-This will:
-1. Create sample data
-2. Run both old and new implementations
-3. Compare performance and output
-4. Verify optimization is working
 """
 
 import time
@@ -68,7 +62,7 @@ def create_sample_data(spark, num_patients=100, records_per_patient=24):
         ["patient_id", "timestamp", "heart_rate", "blood_pressure_systolic", "temperature"]
     )
     
-    print(f"✓ Created {df.count():,} records for {num_patients} patients")
+    print(f"[OK] Created {df.count():,} records for {num_patients} patients")
     return df
 
 
@@ -133,7 +127,7 @@ def test_nested_approach(df, config):
     
     elapsed_time = time.time() - start_time
     
-    print(f"\n✓ Completed")
+    print(f"\n[OK] Completed")
     print(f"  Window operations: {operation_count}")
     print(f"  Records processed: {record_count:,}")
     print(f"  Time: {elapsed_time:.2f} seconds")
@@ -198,7 +192,7 @@ def test_batched_approach(df, config):
     
     elapsed_time = time.time() - start_time
     
-    print(f"\n✓ Completed")
+    print(f"\n[OK] Completed")
     print(f"  Window operations: {window_count}")
     print(f"  Records processed: {record_count:,}")
     print(f"  Time: {elapsed_time:.2f} seconds")
@@ -208,7 +202,7 @@ def test_batched_approach(df, config):
 
 
 def compare_outputs(df_nested, df_batched):
-    """Compare outputs to ensure they match."""
+    """Compare column names and selected values for one patient."""
     print("\n" + "="*60)
     print("Comparing Outputs")
     print("="*60)
@@ -218,9 +212,9 @@ def compare_outputs(df_nested, df_batched):
     batched_cols = set(df_batched.columns)
     
     if nested_cols == batched_cols:
-        print("✓ Column names match")
+        print("[OK] Column names match")
     else:
-        print("✗ Column names differ!")
+        print("[FAIL] Column names differ")
         missing_in_batched = nested_cols - batched_cols
         missing_in_nested = batched_cols - nested_cols
         if missing_in_batched:
@@ -249,9 +243,9 @@ def compare_outputs(df_nested, df_batched):
         
         # Allow small floating point differences
         if abs(nested_val - batched_val) < 0.001:
-            print(f"✓ {feature}: values match")
+            print(f"[OK] {feature}: values match")
         else:
-            print(f"✗ {feature}: values differ ({nested_val} vs {batched_val})")
+            print(f"[FAIL] {feature}: values differ ({nested_val} vs {batched_val})")
             all_match = False
     
     return all_match
@@ -292,17 +286,13 @@ def main():
     
     print(f"\nNested Approach:  {time_nested:.2f} seconds")
     print(f"Batched Approach: {time_batched:.2f} seconds")
-    print(f"Speedup: {time_nested / time_batched:.1f}x faster")
+    print(f"Nested-to-batched time ratio: {time_nested / time_batched:.1f}")
     
     if outputs_match:
-        print("\n✅ SUCCESS: Outputs match, optimization is correct!")
-        print("\nThe batched approach is:")
-        print(f"  • {time_nested / time_batched:.1f}x faster")
-        print(f"  • Uses {3} window operations instead of {36}")
-        print(f"  • Produces identical results")
+        print("\n[OK] Column names and sampled feature values match")
         return 0
     else:
-        print("\n❌ FAILURE: Outputs don't match!")
+        print("\n[FAIL] Column names or sampled feature values differ")
         return 1
     
     spark.stop()

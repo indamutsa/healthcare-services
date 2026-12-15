@@ -8,7 +8,7 @@ from pyspark.sql import SparkSession
 
 def create_feature_engineering_spark(app_name: str = "FeatureEngineering") -> SparkSession:
     """
-    Create Spark session optimized for feature engineering.
+    Create a Spark session for feature engineering.
     
     Args:
         app_name: Application name for Spark
@@ -38,7 +38,7 @@ def create_feature_engineering_spark(app_name: str = "FeatureEngineering") -> Sp
     
     spark.sparkContext.setLogLevel("WARN")
     
-    print(f"✓ Spark session created: {app_name}")
+    print(f"[OK] Spark session created: {app_name}")
     print(f"  Spark version: {spark.version}")
     print(f"  S3 endpoint: {s3_endpoint}")
     

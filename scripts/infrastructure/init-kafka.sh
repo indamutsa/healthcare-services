@@ -159,7 +159,7 @@ list_topics() {
                     --describe \
                     --topic "$topic" 2>/dev/null | grep -c "Partition:")
                 
-                echo "  • $topic (partitions: $partitions)"
+                echo "  - $topic (partitions: $partitions)"
             fi
         done
     fi
@@ -329,7 +329,7 @@ list_consumer_groups() {
         --bootstrap-server localhost:9092 \
         --list 2>/dev/null | while read -r group; do
         if [ -n "$group" ]; then
-            echo "  • $group"
+            echo "  - $group"
         fi
     done
     

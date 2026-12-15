@@ -11,7 +11,7 @@ echo "============================================================"
 
 while true; do
   echo ""
-  echo "⏰ Starting batch job at $(date)"
+  echo "[INFO] Starting batch job at $(date)"
   echo "============================================================"
 
   if [ ${#SPARK_CMD[@]} -eq 0 ]; then
@@ -34,7 +34,7 @@ while true; do
     "${SPARK_CMD[@]}"
   fi
 
-  echo "✅ Batch completed at $(date)"
+  echo "[OK] Batch completed at $(date)"
   echo "Sleeping ${INTERVAL_MINUTES} minutes before next run..."
   sleep $((INTERVAL_MINUTES * 60))
 done

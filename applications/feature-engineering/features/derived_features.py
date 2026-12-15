@@ -23,7 +23,7 @@ class DerivedFeatureGenerator:
         self.derived_config = config['feature_groups']['derived_features']
         self.interactions = self.derived_config['interactions']
         
-        print(f"✓ Initialized DerivedFeatureGenerator")
+        print(f"[OK] Initialized DerivedFeatureGenerator")
         print(f"  Interactions: {len(self.interactions)}")
     
     def generate_features(self, df: DataFrame) -> DataFrame:
@@ -68,16 +68,16 @@ class DerivedFeatureGenerator:
                         col('heart_rate_mean_1h') * col('temperature_mean_1h')
                     )
                 else:
-                    print(f"    ⚠️  Unknown formula pattern for {name}")
+                    print(f"    [WARN] Unknown formula pattern for {name}")
                     continue
                     
                 feature_count += 1
-                print(f"    ✓ Generated {name}")
+                print(f"    [OK] Generated {name}")
                 
             except Exception as e:
-                print(f"    ✗ Error generating {name}: {e}")
+                print(f"    [FAIL] Error generating {name}: {e}")
         
-        print(f"\n  ✓ Generated {feature_count} derived features")
+        print(f"\n  [OK] Generated {feature_count} derived features")
         return result_df
     
     def get_feature_names(self) -> List[str]:

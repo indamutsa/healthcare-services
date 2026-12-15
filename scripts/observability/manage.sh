@@ -27,8 +27,8 @@ start_observability() {
     # Ensure Level 0 dependencies are running (infrastructure)
     log_info "Checking dependencies..."
     if ! check_level_running 0; then
-        echo -e "  ${YELLOW}⚠️  Dependency: Level 0 (Infrastructure) not running${NC}"
-        echo -e "  ${CYAN}→ Auto-starting Level 0...${NC}"
+        echo -e "  ${YELLOW}[WARN] Dependency: Level 0 (Infrastructure) not running${NC}"
+        echo -e "  ${CYAN}-> Auto-starting Level 0...${NC}"
         echo ""
         start_infrastructure false
     fi
@@ -38,12 +38,12 @@ start_observability() {
     for service in "${OBSERVABILITY_SERVICES[@]}"; do
         if check_service_running "$service"; then
             if [ "$rebuild" = true ]; then
-                echo -e "    • $service ${YELLOW}[RESTARTING]${NC}"
+                echo -e "    - $service ${YELLOW}[RESTARTING]${NC}"
             else
-                echo -e "    • $service ${GREEN}[ALREADY RUNNING]${NC}"
+                echo -e "    - $service ${GREEN}[ALREADY RUNNING]${NC}"
             fi
         else
-            echo -e "    • $service ${BLUE}[STARTING]${NC}"
+            echo -e "    - $service ${BLUE}[STARTING]${NC}"
         fi
     done
 
@@ -66,9 +66,9 @@ start_observability() {
     local all_running=true
     for service in "${OBSERVABILITY_SERVICES[@]}"; do
         if check_service_running "$service"; then
-            echo -e "  ${GREEN}✓${NC} $service is running"
+            echo -e "  ${GREEN}[OK]${NC} $service is running"
         else
-            echo -e "  ${RED}✗${NC} $service failed to start"
+            echo -e "  ${RED}[FAIL]${NC} $service failed to start"
             all_running=false
         fi
     done
@@ -76,15 +76,15 @@ start_observability() {
     if [ "$all_running" = true ]; then
         log_success "Observability services started successfully"
     else
-        log_warning "Some observability services may not be fully operational"
+        log_warning "Some observability services may not be running"
     fi
 
     echo ""
     echo -e "${CYAN}Observability URLs:${NC}"
-    echo -e "  • Prometheus:     http://localhost:9090"
-    echo -e "  • Grafana:        http://localhost:3000"
-    echo -e "  • OpenSearch:     http://localhost:9200"
-    echo -e "  • OpenSearch Dashboards: http://localhost:5601"
+    echo -e "  - Prometheus:     http://localhost:9090"
+    echo -e "  - Grafana:        http://localhost:3000"
+    echo -e "  - OpenSearch:     http://localhost:9200"
+    echo -e "  - OpenSearch Dashboards: http://localhost:5601"
     echo ""
 }
 
@@ -99,9 +99,9 @@ stop_observability() {
     echo "  Services to stop:"
     for service in "${OBSERVABILITY_SERVICES[@]}"; do
         if check_service_running "$service"; then
-            echo -e "    • $service ${YELLOW}[STOPPING]${NC}"
+            echo -e "    - $service ${YELLOW}[STOPPING]${NC}"
         else
-            echo -e "    • $service ${GRAY}[NOT RUNNING]${NC}"
+            echo -e "    - $service ${GRAY}[NOT RUNNING]${NC}"
         fi
     done
 
@@ -143,9 +143,9 @@ rebuild_observability() {
     local all_running=true
     for service in "${OBSERVABILITY_SERVICES[@]}"; do
         if check_service_running "$service"; then
-            echo -e "  ${GREEN}✓${NC} $service is running"
+            echo -e "  ${GREEN}[OK]${NC} $service is running"
         else
-            echo -e "  ${RED}✗${NC} $service failed to start"
+            echo -e "  ${RED}[FAIL]${NC} $service failed to start"
             all_running=false
         fi
     done
@@ -153,6 +153,6 @@ rebuild_observability() {
     if [ "$all_running" = true ]; then
         log_success "Observability services rebuilt and started successfully"
     else
-        log_warning "Some observability services may not be fully operational"
+        log_warning "Some observability services may not be running"
     fi
 }

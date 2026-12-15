@@ -116,5 +116,5 @@ spec:
           mc anonymous set download myminio/mlflow-artifacts
           mc anonymous set download myminio/model-artifacts
 
-          echo '✅ MinIO buckets configured'
+          echo '[OK] MinIO buckets configured'
           mc ls myminio/

@@ -48,12 +48,12 @@ class FeatureStore:
         # Test connections
         try:
             self.redis_client.ping()
-            print(f"✓ Connected to Redis: {redis_host}:{redis_port}")
+            print(f"[OK] Connected to Redis: {redis_host}:{redis_port}")
         except Exception as e:
-            print(f"✗ Failed to connect to Redis: {e}")
+            print(f"[FAIL] Failed to connect to Redis: {e}")
             raise
         
-        print(f"✓ Initialized FeatureStore")
+        print(f"[OK] Initialized FeatureStore")
         print(f"  Offline: {self.offline_path}")
         print(f"  Online: {redis_host}:{redis_port}")
     
@@ -80,14 +80,14 @@ class FeatureStore:
                 .save(output_path)
             
             record_count = df.count()
-            print(f"  ✓ Wrote {record_count:,} records to: {output_path}")
+            print(f"  [OK] Wrote {record_count:,} records to: {output_path}")
             
-            # Calculate size
+            # Report the placeholder size from the current implementation.
             file_size_mb = self._get_path_size(output_path)
-            print(f"  ✓ Total size: {file_size_mb:.2f} MB")
+            print(f"  [INFO] Size placeholder: {file_size_mb:.2f} MB")
             
         except Exception as e:
-            print(f"  ✗ Error writing to offline store: {e}")
+            print(f"  [FAIL] Error writing to offline store: {e}")
             raise
         
         
@@ -189,12 +189,12 @@ class FeatureStore:
                     print(f"    ... updated {updated_count:,} patients")
                     
             except Exception as e:
-                print(f"    ✗ Error updating {patient_id}: {e}")
+                print(f"    [FAIL] Error updating {patient_id}: {e}")
                 error_count += 1
         
-        print(f"\n  ✓ Updated {updated_count:,} patients in Redis")
+        print(f"\n  [OK] Updated {updated_count:,} patients in Redis")
         if error_count > 0:
-            print(f"  ⚠️  Errors: {error_count}")  
+            print(f"  [WARN] Errors: {error_count}")
 
     def read_offline(self, date_range: List[str]) -> DataFrame:
         """
@@ -217,10 +217,10 @@ class FeatureStore:
         try:
             df = self.spark.read.parquet(*paths)
             record_count = df.count()
-            print(f"  ✓ Read {record_count:,} records")
+            print(f"  [OK] Read {record_count:,} records")
             return df
         except Exception as e:
-            print(f"  ✗ Error reading from offline store: {e}")
+            print(f"  [FAIL] Error reading from offline store: {e}")
             raise
     
     def get_online_features(self, patient_id: str) -> Dict:
@@ -252,7 +252,7 @@ class FeatureStore:
                 return {}
                 
         except Exception as e:
-            print(f"✗ Error retrieving features for {patient_id}: {e}")
+            print(f"[FAIL] Error retrieving features for {patient_id}: {e}")
             return {}
     
     def get_online_stats(self) -> Dict:
@@ -273,16 +273,16 @@ class FeatureStore:
     
     def _get_path_size(self, path: str) -> float:
         """
-        Calculate size of Parquet files at path (MB).
+        Return the placeholder size for a Parquet path.
         
         Args:
             path: S3 path
             
         Returns:
-            Size in MB
+            Placeholder size in MB
         """
         try:
-            # This is an approximation - in production, use boto3
+            # Object sizes are not queried.
             return 0.0
         except:
             return 0.0

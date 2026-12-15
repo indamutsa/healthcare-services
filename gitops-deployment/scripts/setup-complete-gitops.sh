@@ -8,20 +8,20 @@ ARGOCD_NAMESPACE="argocd"
 HELM_REPO_URL="https://github.com/$(git config remote.origin.url | sed 's/.*://')"
 HELM_REPO_BRANCH="${1:-main}"
 
-echo "🚀 Setting up complete GitOps workflow for Clinical MLOps Platform..."
+echo "[INFO] Setting up GitOps workflow for Clinical MLOps Platform..."
 
 # Check prerequisites
-command -v kubectl >/dev/null 2>&1 || { echo "❌ kubectl is required but not installed."; exit 1; }
-command -v helm >/dev/null 2>&1 || { echo "❌ helm is required but not installed."; exit 1; }
-command -v argocd >/dev/null 2>&1 || { echo "❌ argocd CLI is required but not installed."; exit 1; }
+command -v kubectl >/dev/null 2>&1 || { echo "[FAIL] kubectl is required but not installed."; exit 1; }
+command -v helm >/dev/null 2>&1 || { echo "[FAIL] helm is required but not installed."; exit 1; }
+command -v argocd >/dev/null 2>&1 || { echo "[FAIL] argocd CLI is required but not installed."; exit 1; }
 
 # Create namespaces
-echo "📦 Creating namespaces..."
+echo "[INFO] Creating namespaces..."
 kubectl create namespace $NAMESPACE --dry-run=client -o yaml | kubectl apply -f -
 kubectl create namespace $ARGOCD_NAMESPACE --dry-run=client -o yaml | kubectl apply -f -
 
 # Install ArgoCD
-echo "🔄 Installing ArgoCD..."
+echo "[INFO] Installing ArgoCD..."
 if ! helm repo add argo https://argoproj.github.io/argo-helm; then
     echo "ArgoCD helm repo already exists"
 fi
@@ -40,24 +40,24 @@ helm upgrade --install argocd argo/argo-cd \
   --timeout 10m
 
 # Wait for ArgoCD to be ready
-echo "⏳ Waiting for ArgoCD to be ready..."
+echo "[INFO] Waiting for ArgoCD to be ready..."
 kubectl wait --for=condition=available --timeout=300s deployment/argocd-server -n $ARGOCD_NAMESPACE
 
 # Get ArgoCD admin password
-echo "🔑 Getting ArgoCD admin password..."
+echo "[INFO] Getting ArgoCD admin password..."
 ARGOCD_PASSWORD=$(kubectl -n $ARGOCD_NAMESPACE get secret argocd-initial-admin-secret -o jsonpath="{.data.password}" | base64 -d)
 echo "ArgoCD URL: $(kubectl get svc argocd-server -n $ARGOCD_NAMESPACE -o jsonpath='{.status.loadBalancer.ingress[0].ip}'):8080"
 echo "ArgoCD Username: admin"
 echo "ArgoCD Password: $ARGOCD_PASSWORD"
 
 # Install Argo Rollouts
-echo "🎲 Installing Argo Rollouts..."
+echo "[INFO] Installing Argo Rollouts..."
 if ! kubectl get crd rollouts.argoproj.io >/dev/null 2>&1; then
     kubectl apply -f https://github.com/argoproj/argo-rollouts/releases/latest/download/install.yaml
 fi
 
 # Install Istio
-echo "🌐 Installing Istio service mesh..."
+echo "[INFO] Installing Istio service mesh..."
 if ! helm repo add istio https://istio-release.storage.googleapis.com/charts; then
     echo "Istio helm repo already exists"
 fi
@@ -79,7 +79,7 @@ helm upgrade --install istio-ingressgateway istio/gateway \
   --wait
 
 # Install Prometheus Stack
-echo "📊 Installing Prometheus monitoring stack..."
+echo "[INFO] Installing Prometheus monitoring stack..."
 if ! helm repo add prometheus-community https://prometheus-community.github.io/helm-charts; then
     echo "Prometheus helm repo already exists"
 fi
@@ -95,7 +95,7 @@ helm upgrade --install prometheus prometheus-community/kube-prometheus-stack \
   --wait
 
 # Create ArgoCD Applications for each component
-echo "📋 Creating ArgoCD applications..."
+echo "[INFO] Creating ArgoCD applications..."
 
 # Infrastructure Application
 kubectl apply -f - <<EOF
@@ -230,7 +230,7 @@ spec:
 EOF
 
 # Install certificates for HTTPS
-echo "🔒 Setting up certificates..."
+echo "[INFO] Setting up certificates..."
 kubectl apply -f - <<EOF
 apiVersion: cert-manager.io/v1
 kind: ClusterIssuer
@@ -249,7 +249,7 @@ spec:
 EOF
 
 # Set up monitoring for ArgoCD
-echo "📈 Setting up ArgoCD monitoring..."
+echo "[INFO] Setting up ArgoCD monitoring..."
 kubectl apply -f - <<EOF
 apiVersion: monitoring.coreos.com/v1
 kind: ServiceMonitor
@@ -267,7 +267,7 @@ spec:
 EOF
 
 # Configure GitOps webhook
-echo "🪝 Setting up GitOps webhook..."
+echo "[INFO] Setting up GitOps webhook..."
 cat <<EOF
 To complete the GitOps setup, add this webhook to your GitHub repository:
 
@@ -302,7 +302,7 @@ Payload example:
 EOF
 
 # Create utility scripts
-echo "📝 Creating utility scripts..."
+echo "[INFO] Creating utility scripts..."
 
 # Sync script
 cat > /tmp/gitops-sync.sh <<'EOF'
@@ -310,7 +310,7 @@ cat > /tmp/gitops-sync.sh <<'EOF'
 NAMESPACE="clinical-mlops"
 ARGOCD_NAMESPACE="argocd"
 
-echo "🔄 Syncing all ArgoCD applications..."
+echo "[INFO] Syncing all ArgoCD applications..."
 
 # Get all applications in the clinical-mlops project
 APPS=$(kubectl get applications -n $ARGOCD_NAMESPACE -l app.kubernetes.io/part-of=clinical-mlops -o jsonpath='{.items[*].metadata.name}')
@@ -320,7 +320,7 @@ for app in $APPS; do
     argocd app sync $app -n $ARGOCD_NAMESPACE --force
 done
 
-echo "✅ All applications synced"
+echo "[OK] All applications synced"
 EOF
 chmod +x /tmp/gitops-sync.sh
 
@@ -337,25 +337,25 @@ REVISION=${2:-HEAD~1}
 NAMESPACE="clinical-mlops"
 ARGOCD_NAMESPACE="argocd"
 
-echo "🔙 Rolling back $APP_NAME to $REVISION..."
+echo "[INFO] Rolling back $APP_NAME to $REVISION..."
 
 argocd app rollback $APP_NAME $REVISION -n $ARGOCD_NAMESPACE
 
-echo "✅ Rollback initiated for $APP_NAME"
+echo "[OK] Rollback initiated for $APP_NAME"
 EOF
 chmod +x /tmp/gitops-rollback.sh
 
 echo ""
-echo "🎉 Complete GitOps setup finished!"
+echo "[OK] GitOps setup finished."
 echo ""
-echo "📋 Next steps:"
+echo "Next steps:"
 echo "1. Configure GitHub webhook using the URL provided above"
 echo "2. Access ArgoCD UI at: $(kubectl get svc argocd-server -n $ARGOCD_NAMESPACE -o jsonpath='{.status.loadBalancer.ingress[0].ip}'):8080"
 echo "3. Login with username 'admin' and password: $ARGOCD_PASSWORD"
 echo "4. Monitor deployments in the ArgoCD UI"
 echo "5. Use the provided scripts for manual sync and rollback operations"
 echo ""
-echo "🔧 Useful commands:"
+echo "Useful commands:"
 echo "- Sync all apps: argocd app sync -l app.kubernetes.io/part-of=clinical-mlops"
 echo "- Check app status: argocd app get <app-name>"
 echo "- View app logs: argocd app logs <app-name>"

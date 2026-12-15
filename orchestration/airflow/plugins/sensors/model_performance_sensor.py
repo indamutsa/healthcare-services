@@ -182,7 +182,7 @@ class ModelPerformanceSensor(BaseOperator):
 
             # Check if retraining conditions are met
             if self._should_retrain(current_performance, trend, data_drift):
-                self.log.info("Retraining conditions met!")
+                self.log.info("Retraining conditions met")
                 return True
 
             self.log.info(f"Performance acceptable. {self.metric_name}: {current_performance:.3f}")

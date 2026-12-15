@@ -13,7 +13,7 @@ run_debug_commands() {
     # Level 0: Basic system status
     if [ "$target_level" -ge 0 ]; then
         echo ""
-        echo "🔍 Debug Level: System Status"
+        echo "Debug Level: System Status"
         echo "=============================="
         echo "Hostname: $(hostname)"
         echo "Uptime: $(uptime -p)"
@@ -23,13 +23,13 @@ run_debug_commands() {
     # Level 1: Service health
     if [ "$target_level" -ge 1 ]; then
         echo ""
-        echo "🔍 Debug Level: Service Health"
+        echo "Debug Level: Service Health"
         echo "=============================="
         echo "Checking key services..."
     fi
     
     echo ""
-    echo "✅ Debug commands completed"
+    echo "[OK] Debug commands completed"
 }
 
 export -f run_debug_commands

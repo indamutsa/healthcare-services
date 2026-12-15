@@ -31,7 +31,7 @@ fi
 # Configure MinIO alias (ignore errors if already configured)
 docker exec minio mc alias set myminio http://localhost:9000 minioadmin minioadmin >/dev/null 2>&1 || true
 
-echo "📊 OFFLINE STORE (MinIO - Historical Data)"
+echo "OFFLINE STORE (MinIO - Historical Data)"
 echo "==========================================="
 echo ""
 
@@ -47,7 +47,7 @@ if [ "${RAW_COUNT:-0}" -gt 0 ]; then
     docker exec minio mc du myminio/clinical-mlops/raw/ 2>/dev/null || true
     echo "Total files: $RAW_COUNT"
 else
-    echo "⚠ No bronze data found for ${TARGET_DATE}"
+    echo "[WARN] No bronze data found for ${TARGET_DATE}"
 fi
 
 echo ""
@@ -78,11 +78,11 @@ if [ "${FEATURE_COUNT:-0}" -gt 0 ]; then
     docker exec minio mc du "${FEATURE_PATH}" 2>/dev/null || true
     echo "Files: $FEATURE_COUNT"
 else
-    echo "⚠ No offline feature data found. Run the feature engineering pipeline."
+    echo "[WARN] No offline feature data found. Run the feature engineering pipeline."
 fi
 
 echo ""
-echo "⚡ ONLINE STORE (Redis - Real-time Features)"
+echo "ONLINE STORE (Redis - Real-time Features)"
 echo "============================================="
 TOTAL_PATIENTS=$(docker exec redis redis-cli --raw KEYS "patient:*:features" 2>/dev/null | wc -l | tr -d ' ' || echo "0")
 echo "Total patients: ${TOTAL_PATIENTS:-0}"
@@ -102,11 +102,11 @@ if [ "${TOTAL_PATIENTS:-0}" -gt 0 ]; then
     echo "Sample features:"
     docker exec redis redis-cli HGETALL "${SAMPLE_PATIENT}" 2>/dev/null | head -20 || true
 else
-    echo "⚠ No online feature data found."
+    echo "[WARN] No online feature data found."
 fi
 
 echo ""
-echo "✅ STATUS SUMMARY"
+echo "STATUS SUMMARY"
 echo "================="
 echo "Bronze (Raw):      ${RAW_COUNT:-0} files"
 echo "Silver (Processed):"

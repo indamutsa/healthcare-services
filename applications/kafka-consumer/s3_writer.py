@@ -118,14 +118,14 @@ class S3Writer:
             )
             
             logger.info(
-                f"✓ Wrote batch to s3://{self.bucket}/{s3_key} "
+                f"[OK] Wrote batch to s3://{self.bucket}/{s3_key} "
                 f"({len(messages)} messages, {len(batch_content)} bytes)"
             )
             
             return s3_key
             
         except ClientError as e:
-            logger.error(f"✗ Failed to write batch to S3: {e}")
+            logger.error(f"[FAIL] Failed to write batch to S3: {e}")
             raise
     
     def _build_s3_key(self, topic: str, timestamp: datetime, batch_id: str) -> str:

@@ -29,7 +29,7 @@ def deploy_model(
     import json
     from collections import namedtuple
 
-    print(f"Deploying model: {deployment_name}")
+    print(f"Simulating model deployment: {deployment_name}")
     print(f"Model URI: {model_uri}")
     print(f"Target: {deployment_target}")
     print(f"Replicas: {replicas}")
@@ -39,8 +39,8 @@ def deploy_model(
     endpoint_url = f"http://model-serving:8000/v1/models/{deployment_name}/predict"
     deployment_status = "ready"
 
-    print(f"Model deployed successfully")
-    print(f"Endpoint: {endpoint_url}")
+    print(f"Deployment simulation complete")
+    print(f"Sample endpoint: {endpoint_url}")
     print(f"Status: {deployment_status}")
 
     outputs = namedtuple('Outputs', ['endpoint_url', 'deployment_status'])
@@ -52,4 +52,4 @@ if __name__ == '__main__':
         model_uri="models:/clinical_trial_predictor/1",
         deployment_name="clinical-predictor-v1"
     )
-    print(f"Deployment complete: {result}")
+    print(f"Deployment simulation result: {result}")

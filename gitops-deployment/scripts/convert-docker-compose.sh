@@ -9,11 +9,11 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 OUTPUT_DIR="$SCRIPT_DIR/../kubernetes-manifests/base"
 
-echo "🔧 Converting Docker Compose services to Kubernetes manifests..."
+echo "[INFO] Converting Docker Compose services to Kubernetes manifests..."
 
 # Check if kompose is installed
 if ! command -v kompose &> /dev/null; then
-    echo "❌ Kompose is not installed. Installing..."
+    echo "[WARN] Kompose is not installed. Installing..."
     # Install kompose
     curl -L https://github.com/kubernetes/kompose/releases/download/v1.31.2/kompose-linux-amd64 -o kompose
     chmod +x kompose
@@ -68,7 +68,7 @@ declare -A SERVICE_MAPPING=(
 )
 
 # Convert infrastructure services first
-echo "📦 Converting infrastructure services..."
+echo "[INFO] Converting infrastructure services..."
 cd "$PROJECT_ROOT"
 
 # Create a temporary docker-compose file for infrastructure services
@@ -163,7 +163,7 @@ kompose convert -f docker-compose-infrastructure.yml -o "$OUTPUT_DIR/infrastruct
 rm docker-compose-infrastructure.yml
 
 # Post-process the generated manifests
-echo "🔧 Post-processing generated manifests..."
+echo "[INFO] Post-processing generated manifests..."
 
 # Function to add namespace and labels to manifests
 add_namespace_and_labels() {
@@ -188,7 +188,7 @@ add_namespace_and_labels() {
 add_namespace_and_labels "$OUTPUT_DIR/infrastructure" "infrastructure"
 
 # Create namespace manifests
-echo "📁 Creating namespace manifests..."
+echo "[INFO] Creating namespace manifests..."
 
 cat > "$OUTPUT_DIR/infrastructure/00-namespace.yaml" << 'EOF'
 apiVersion: v1
@@ -248,11 +248,11 @@ metadata:
     app.kubernetes.io/part-of: clinical-mlops
 EOF
 
-echo "✅ Conversion complete!"
+echo "[OK] Conversion complete."
 echo ""
-echo "📋 Generated manifests location: $OUTPUT_DIR"
+echo "Generated manifests location: $OUTPUT_DIR"
 echo ""
-echo "🔧 Next Steps:"
+echo "Next Steps:"
 echo "   1. Review and customize the generated manifests"
 echo "   2. Create Helm charts from the manifests"
 echo "   3. Set up ArgoCD applications"

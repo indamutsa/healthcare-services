@@ -1,7 +1,7 @@
 # Debug Commands & Technical Directives Guide
 
 ## Overview
-This guide provides comprehensive debugging commands and technical directives for monitoring and troubleshooting the Clinical Trials Service platform.
+This guide provides debugging commands and technical directives for monitoring and troubleshooting the Clinical Trials Service platform.
 
 ## Quick Reference Commands
 
@@ -417,14 +417,14 @@ SERVICES=("clinical-gateway" "lab-processor" "spark-master" "postgres-mlflow" "r
 
 for service in "${SERVICES[@]}"; do
     if docker-compose ps | grep -q "${service}.*Up"; then
-        echo "✅ ${service}: RUNNING"
+        echo "[OK] ${service}: RUNNING"
     else
-        echo "❌ ${service}: DOWN"
+        echo "[FAIL] ${service}: DOWN"
     fi
 done
 
 # Check resource usage
-echo "\n📊 Resource Usage:"
+echo "\nResource Usage:"
 docker stats --no-stream --format "table {{.Name}}\t{{.CPUPerc}}\t{{.MemUsage}}\t{{.MemPerc}}"
 ```
 
@@ -435,14 +435,14 @@ docker stats --no-stream --format "table {{.Name}}\t{{.CPUPerc}}\t{{.MemUsage}}\
 
 while true; do
     clear
-    echo "🚀 Performance Monitor - $(date)"
+    echo "Performance Monitor - $(date)"
     echo "================================"
     
     # Container stats
     docker stats --no-stream --format "table {{.Name}}\t{{.CPUPerc}}\t{{.MemUsage}}\t{{.MemPerc}}"
     
     # System resources
-    echo -e "\n💻 System Resources:"
+    echo -e "\nSystem Resources:"
     echo "Memory: $(free -h | awk 'NR==2{print $3"/"$2}')"
     echo "Disk: $(df -h / | awk 'NR==2{print $5}')"
     

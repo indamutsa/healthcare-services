@@ -1,6 +1,6 @@
 #!/bin/bash
 #
-# Debug Commands Module - Comprehensive Version
+# Debug Commands Module - Full Version
 # Debugging and troubleshooting utilities for Clinical Trials Service
 #
 
@@ -192,8 +192,8 @@ debug_resource_monitoring() {
     echo ""
     
     echo -e "${BLUE}System Resources${NC}"
-    echo "Memory: $(free -h | awk 'NR==2{print $3"/"$2 " (" $5 ")"})'"
-    echo "Disk: $(df -h / | awk 'NR==2{print $3"/"$2 " (" $5 ")"})'"
+    echo "Memory: $(free -h | awk 'NR==2{print $3"/"$2 " (" $5 ")"}')"
+    echo "Disk: $(df -h / | awk 'NR==2{print $3"/"$2 " (" $5 ")"}')"
 }
 
 # Level 3: Network Analysis

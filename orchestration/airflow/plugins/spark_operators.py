@@ -72,14 +72,13 @@ class SparkSubmitOperator(BaseOperator):
             # Build Spark submit command
             spark_submit_cmd = self._build_spark_submit_command()
 
-            # Execute Spark submit
-            self.log.info(f"Submitting Spark job: {spark_submit_cmd}")
+            # Show the constructed command without running it.
+            self.log.info(f"Spark submission command: {spark_submit_cmd}")
 
-            # For now, we'll simulate the submission
-            # In production, this would use SparkSubmitHook or execute via SSH
+            # Use a simulated job ID.
             job_id = f"spark_job_{int(time.time())}"
 
-            self.log.info(f"Spark job submitted successfully. Job ID: {job_id}")
+            self.log.info(f"Simulated Spark job ID: {job_id}")
 
             # Monitor job status (simplified)
             self._monitor_spark_job(job_id)
@@ -121,13 +120,12 @@ class SparkSubmitOperator(BaseOperator):
         """Monitor Spark job status"""
         self.log.info(f"Monitoring Spark job: {job_id}")
 
-        # Simulate monitoring
-        # In production, this would poll Spark REST API
+        # Simulate polling intervals.
         for i in range(5):
-            self.log.info(f"Spark job {job_id} - Status check {i+1}/5")
+            self.log.info(f"Simulated Spark job {job_id}, check {i+1}/5")
             time.sleep(10)
 
-        self.log.info(f"Spark job {job_id} completed successfully")
+        self.log.info(f"Simulated Spark job {job_id} completed")
 
 
 class SparkStreamingOperator(BaseOperator):
@@ -214,8 +212,7 @@ class SparkJobStatusSensor(BaseOperator):
         try:
             self.log.info(f"Monitoring Spark job status: {self.job_id}")
 
-            # Simulate job monitoring
-            # In production, this would poll Spark REST API
+            # Poll the simulated status until timeout.
             start_time = time.time()
 
             while time.time() - start_time < self.timeout:
@@ -223,13 +220,13 @@ class SparkJobStatusSensor(BaseOperator):
                 job_status = self._check_job_status(self.job_id)
 
                 if job_status == "SUCCEEDED":
-                    self.log.info(f"Spark job {self.job_id} completed successfully")
+                    self.log.info(f"Simulated Spark job {self.job_id} completed")
                     return True
                 elif job_status == "FAILED":
                     self.log.error(f"Spark job {self.job_id} failed")
                     raise AirflowException(f"Spark job {self.job_id} failed")
                 elif job_status == "RUNNING":
-                    self.log.info(f"Spark job {self.job_id} is still running...")
+                    self.log.info(f"Simulated Spark job {self.job_id} is running")
                     time.sleep(self.poke_interval)
                 else:
                     self.log.warning(f"Unknown job status: {job_status}")
@@ -243,7 +240,6 @@ class SparkJobStatusSensor(BaseOperator):
 
     def _check_job_status(self, job_id: str) -> str:
         """Check Spark job status"""
-        # Simulate status check
-        # In production, this would query Spark REST API
+        # Draw a sample status for the simulated job.
         import random
         return random.choice(["RUNNING", "SUCCEEDED"])

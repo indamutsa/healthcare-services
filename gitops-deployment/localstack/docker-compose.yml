@@ -44,7 +44,7 @@ services:
       sleep 15 &&
       echo 'Checking LocalStack health...' &&
       aws --endpoint-url=http://localstack:4566 sqs list-queues --region us-west-2 &&
-      echo 'LocalStack is ready!' &&
+      echo 'LocalStack is ready.' &&
       echo 'Note: S3 is handled by MinIO, not LocalStack'
       "
     networks:

@@ -3,10 +3,10 @@
 The service answers clinical trial questions from PostgreSQL trial tables, indexed protocol sections, and patient visit records. It returns the route, any executed SQL, document sources, a conversation thread ID, and a trace ID when tracing is enabled.
 
 ```text
-POST /ask → route
-  sql  → generate and validate SQL → query trial tables → answer
-  docs → retrieve from pgvector → answer
-  both → query trial tables → retrieve from pgvector → answer
+POST /ask -> route
+  sql  -> generate and validate SQL -> query trial tables -> answer
+  docs -> retrieve from pgvector -> answer
+  both -> query trial tables -> retrieve from pgvector -> answer
 ```
 
 PydanticAI routes questions and generates SQL. The service validates each query before the read-only connection executes it. All chat model calls use the configured LiteLLM alias. LangGraph stores thread checkpoints in the `agent_state` database and supplies the last eight completed turns as context. Use the same `thread_id` in a follow-up request and keep it within the calling application's session.
@@ -31,7 +31,7 @@ PydanticAI routes questions and generates SQL. The service validates each query 
 Configure the Level 9 environment, then run these commands from the repository root. Start the upstream pipeline first if you need to populate the MinIO silver datasets for SQL questions.
 
 ```bash
-./pipeline-manager.sh --level 9
+./pipeline-manager.sh --start --level 9
 ./pipeline-manager.sh --level 9 --rag-ingest
 ```
 

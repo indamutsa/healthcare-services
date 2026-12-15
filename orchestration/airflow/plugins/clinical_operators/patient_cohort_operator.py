@@ -98,7 +98,7 @@ class PatientCohortOperator(BaseOperator):
             # Save cohort data (simulated)
             self._save_cohort_data(cohort_data)
 
-            self.log.info(f"Cohort created successfully with {cohort_data['actual_size']} patients")
+            self.log.info(f"Simulated cohort size: {cohort_data['actual_size']} patients")
             self.log.info(f"Enrollment rate: {cohort_data['enrollment_rate']:.1f}%")
 
             return cohort_data
@@ -111,4 +111,4 @@ class PatientCohortOperator(BaseOperator):
         """Save cohort data to storage"""
         # Simulate saving to MinIO or other storage
         self.log.info(f"Saving cohort data to: {self.output_path}")
-        # In production, this would actually save to MinIO/S3
+        # Return a sample storage path.

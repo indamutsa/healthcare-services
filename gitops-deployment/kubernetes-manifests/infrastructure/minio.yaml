@@ -94,21 +94,21 @@ spec:
         - /bin/sh
         - -c
         - |
-          echo '⏳ Waiting for MinIO to become ready...'
+          echo '[INFO] Waiting for MinIO to become ready...'
           until mc alias set myminio http://minio:9000 minioadmin minioadmin 2>/dev/null; do
             echo 'Waiting for MinIO...'
             sleep 2
           done
-          echo '🔧 Configuring MinIO client (mc)...'
+          echo '[INFO] Configuring MinIO client (mc)...'
           mc alias set myminio http://minio:9000 minioadmin minioadmin
-          echo '📦 Creating buckets...'
+          echo '[INFO] Creating buckets...'
           mc mb myminio/clinical-mlops --ignore-existing
           mc mb myminio/mlflow-artifacts --ignore-existing
           mc mb myminio/dvc-storage --ignore-existing
-          echo '🌍 Applying anonymous download policies...'
+          echo '[INFO] Applying anonymous download policies...'
           mc anonymous set download myminio/clinical-mlops
           mc anonymous set download myminio/mlflow-artifacts
           mc anonymous set download myminio/dvc-storage
-          echo '✅ Buckets successfully configured:'
+          echo '[OK] Buckets configured:'
           mc ls myminio/
       restartPolicy: Never
