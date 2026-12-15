@@ -1,186 +1,120 @@
-# Level 7: GitOps and Kubernetes Deployment Layer
+# Level 7: Kubernetes and GitOps
 
-## Overview
+This directory deploys one stack to Kubernetes with Kustomize: the model-serving path (MLflow, model serving, Redis, PostgreSQL, MinIO). Everything else here is either supporting configuration for that route or an example kept for reference.
 
-This directory contains Kubernetes manifests, Kustomize overlays, Helm chart definitions, ArgoCD configurations, Istio service mesh manifests, Argo Rollouts strategies, LocalStack setups, and Terraform files for deploying the Clinical Trials MLOps platform (Levels 0-6).
+Status: the manifests were written to render with `kubectl kustomize`, and no render or cluster run is recorded in this repository. Render an overlay and review the output before applying it. Terraform and the examples have not been validated.
 
-## Tool Stack
-
-### Kubernetes and GitOps
-- **Kind**: Local Kubernetes cluster (`kind-cluster/`)
-- **Kustomize**: Multi-environment overlays (`kubernetes-manifests/overlays/`)
-- **Helm**: Umbrella and layer chart definitions (`helm-charts/clinical-mlops/`)
-- **ArgoCD**: Declarative GitOps delivery (`argocd/`)
-- **Argo Rollouts**: Canary and blue-green rollout strategies (`argo-rollouts/`)
-- **Istio**: Service mesh gateway, routing, and policies (`istio/`)
-
-### Infrastructure, Storage, and Security
-- **Terraform**: Infrastructure configuration (`terraform/`, `localstack/terraform/`)
-- **MinIO**: S3-compatible object storage for artifacts, logs, features, and backups
-- **LocalStack**: Local emulation of non-S3 AWS services (`localstack/`)
-- **Snyk and Trivy**: Vulnerability scanning configurations (`security/snyk-config/`, `security/trivy-config/`)
-- **Prometheus and Grafana**: Cluster and service metrics via ServiceMonitors (`kubernetes-manifests/observability/service-monitors.yaml`)
-- **GitHub Actions**: CI/CD workflow definitions (`github-actions/`, `../.github/workflows/`)
-
-## Directory Layout
+## Canonical route
 
 ```text
-gitops-deployment/
-|-- README.md
-|-- DEPLOYMENT_GUIDE.md
-|-- STORAGE_ARCHITECTURE.md
-|-- STORAGE_COMPARISON.md
-|-- kind-cluster/
-|   |-- kind-config.yaml
-|   |-- setup-kind.sh
-|   `-- destroy-kind.sh
-|-- terraform/
-|   |-- main.tf
-|   |-- variables.tf
-|   |-- outputs.tf
-|   `-- providers.tf
-|-- kubernetes-manifests/
-|   |-- infrastructure/          # Level 0: PostgreSQL, Redis, MinIO, Kafka, LocalStack, secrets
-|   |-- data-ingestion/          # Level 1: Clinical Data Gateway, Kafka producer/consumer
-|   |-- data-processing/         # Level 2: Spark streaming and batch jobs
-|   |-- feature-engineering/     # Level 3: Feature store (PVC and S3 variants)
-|   |-- ml-pipeline/             # Level 4: MLflow, model training, model serving
-|   |-- orchestration/           # Level 5: Airflow and Airflow PostgreSQL
-|   |-- observability/           # Level 6: Monitoring service and Prometheus ServiceMonitors
-|   |-- production/              # HPA, PDB, resource quotas, ingress, Velero/backup CronJobs
-|   |-- storage/                 # StorageClasses, PersistentVolumes, backup CronJob
-|   `-- overlays/
-|       |-- development/
-|       |-- staging/
-|       `-- production/
-|-- helm-charts/
-|   `-- clinical-mlops/          # Umbrella chart with subcharts for Levels 0-6
-|-- argocd/
-|   |-- applications/            # 7 layer Application manifests
-|   `-- projects/
-|       `-- projects.yaml        # Dev, staging, production AppProjects and RBAC ConfigMap
-|-- argo-rollouts/
-|   |-- canary-strategies/       # clinical-gateway-canary.yaml
-|   |-- blue-green-strategies/   # clinical-gateway-bluegreen.yaml, model-serving-bluegreen.yaml
-|   `-- analysis-templates/      # analysis-templates.yaml
-|-- istio/
-|   |-- gateway/                 # main-gateway.yaml
-|   |-- virtual-services/        # airflow, clinical-gateway, grafana, mlflow
-|   |-- destination-rules/       # clinical-gateway, ml-pipeline
-|   `-- policies/                # authorization-policy.yaml, telemetry.yaml
-|-- github-actions/
-|   |-- ci-pipeline.yml
-|   `-- complete-cd-pipeline.yml
-|-- localstack/
-|   |-- LOCALSTACK_INTEGRATION.md
-|   |-- docker-compose.yml
-|   |-- init-scripts/            # 01-create-resources.sh, setup-services.sh
-|   `-- terraform/main.tf
-|-- security/
-|   |-- network-policies/network-policies.yaml
-|   |-- psp/pod-security-policies.yaml
-|   |-- snyk-config/snyk-policy.yaml
-|   `-- trivy-config/trivy-config.yaml
-`-- scripts/
-    |-- convert-docker-compose.sh
-    |-- deploy-all-layers.sh
-    |-- deploy-all-production.sh
-    |-- deploy-infrastructure.sh
-    |-- generate-secrets.sh
-    |-- setup-complete-gitops.sh
-    |-- setup-gitops.sh
-    `-- setup-minio-storage.sh
+kubernetes-manifests/
+  infrastructure/            MinIO (+ bucket Job), PostgreSQL for MLflow, Redis
+    external-secrets/        ExternalSecret resources (staging and production only)
+  ml-pipeline/               MLflow server, model-serving Deployment and Services
+  base/                      infrastructure + ml-pipeline + network policies
+  overlays/
+    development/             kind: namespace with Pod Security labels, kind "standard" storage
+    staging/                 + ExternalSecrets, gp3 StorageClass, registry images
+    production/              same shape as staging, own namespace
+  storage/
+    local/                   kind profile (uses the built-in "standard" class)
+    aws/                     EBS gp3 StorageClass "clinical-ebs"
+security/network-policies/   default deny, DNS, and the allowed service paths
+argocd/                      one AppProject and one Application per overlay
+kind-cluster/                kind config and setup script
+terraform/                   AWS VPC, EKS, RDS, ElastiCache, S3 (sketch, see below)
 ```
 
-## Quick Start
+What the overlays render:
 
-### Prerequisites
-- Docker
-- `kubectl`
-- Kind (for local clusters)
-- Helm (optional)
+| Overlay | Namespace | Secrets | Storage |
+|---------|-----------|---------|---------|
+| development | `clinical-mlops-dev` | created by hand with `kubectl` (below) | kind `standard` |
+| staging | `clinical-mlops-staging` | ExternalSecret resources | `clinical-ebs` (gp3) |
+| production | `clinical-mlops-production` | ExternalSecret resources | `clinical-ebs` (gp3) |
 
-### Local Deployment with Kind
+Every namespace carries Pod Security Admission labels (`restricted`, enforce, audit and warn). Every workload runs as non-root, with `allowPrivilegeEscalation: false`, all capabilities dropped, a read-only root filesystem, a `RuntimeDefault` seccomp profile and resource limits. Network policies deny all traffic and allow only DNS, MLflow to PostgreSQL and MinIO, model serving to MLflow and Redis, and clients labelled `model-serving-client: "true"` to model serving. The namespace comes from each overlay, so the policies apply in the namespace being deployed.
+
+Model serving reads `MODEL_NAME`, `MLFLOW_TRACKING_URI`, `REDIS_HOST`, `REDIS_PORT`, `REDIS_PASSWORD` and `MODEL_API_KEY`, as defined in `applications/model-serving/config.py`. It needs a registered model named `adverse-event-predictor` in the MLflow registry; until training has registered one, its startup probe keeps failing.
+
+## Local deployment on kind
+
+Prerequisites: Docker, `kind`, `kubectl`, `openssl`.
 
 ```bash
-# 1. Create the local Kind cluster (maps host ports 30080, 30443, 30300, 30900, 30560)
+cd gitops-deployment
+
+# 1. Create the cluster
 ./kind-cluster/setup-kind.sh
 
-# 2. Deploy all layers
+# 2. Generate random credentials into .secrets/ (git-ignored, values are not printed)
+./scripts/generate-secrets.sh
+
+# 3. Create the namespace and the four Secrets (names only below; values come from the files)
+kubectl apply -f kubernetes-manifests/overlays/development/namespace.yaml
+kubectl -n clinical-mlops-dev create secret generic minio-credentials \
+  --from-env-file=.secrets/minio-credentials.env
+kubectl -n clinical-mlops-dev create secret generic postgres-mlflow-credentials \
+  --from-env-file=.secrets/postgres-mlflow-credentials.env
+kubectl -n clinical-mlops-dev create secret generic redis-credentials \
+  --from-env-file=.secrets/redis-credentials.env
+kubectl -n clinical-mlops-dev create secret generic model-serving-credentials \
+  --from-env-file=.secrets/model-serving-credentials.env
+
+# 4. Build the two local images, load them into kind and apply the development overlay
 ./scripts/deploy-all-layers.sh
-
-# Or deploy infrastructure and application layers individually:
-./scripts/deploy-infrastructure.sh
-kubectl apply -f kubernetes-manifests/data-ingestion/
-kubectl apply -f kubernetes-manifests/data-processing/
-kubectl apply -f kubernetes-manifests/feature-engineering/
-kubectl apply -f kubernetes-manifests/ml-pipeline/
-kubectl apply -f kubernetes-manifests/orchestration/
-kubectl apply -f kubernetes-manifests/observability/
 ```
 
-### Multi-Environment Kustomize Overlays
+Secret keys the workloads expect:
+
+| Secret | Keys |
+|--------|------|
+| `minio-credentials` | `accessKey`, `secretKey` |
+| `postgres-mlflow-credentials` | `username`, `password`, `database`, `connection-string` |
+| `redis-credentials` | `password` (lowercase hex) |
+| `model-serving-credentials` | `api-key`, `admin-api-key` (optional; enables model reload) |
+
+To render without a cluster: `kubectl kustomize kubernetes-manifests/overlays/development`.
+
+## Staging and production
+
+The overlays reference ExternalSecret resources (`external-secrets.io/v1beta1`) that read the keys `clinical-mlops/<secret-name>` through a `ClusterSecretStore` named `healthcare-aws`. Install the External Secrets Operator and create that store first. The base images are the local `:local` builds with `imagePullPolicy: Never`; the staging and production overlays switch the pull policy to `IfNotPresent`, and you set registry image names with `kustomize edit set image` before syncing.
+
+## Argo CD
+
+`argocd/projects/projects.yaml` defines three AppProjects (`clinical-mlops-dev`, `-staging`, `-production`), each limited to its own namespace and to the resource kinds the overlay renders. `argocd/applications/` has one Application per overlay, pointing at `https://github.com/indamutsa/healthcare-services.git`, branch `main`. Applications have no automated sync.
 
 ```bash
-kubectl apply -k kubernetes-manifests/overlays/development
-kubectl apply -k kubernetes-manifests/overlays/staging
-kubectl apply -k kubernetes-manifests/overlays/production
-```
-
-### ArgoCD Setup
-
-```bash
-kubectl create namespace argocd
-kubectl apply -n argocd -f https://raw.githubusercontent.com/argoproj/argo-cd/stable/manifests/install.yaml
-
-# Apply RBAC projects and layer applications
 kubectl apply -f argocd/projects/projects.yaml
-kubectl apply -f argocd/applications/
+kubectl apply -f argocd/applications/development.yaml
 ```
 
-## Deployment Strategies
+## Terraform
 
-### Canary Rollout
+`terraform/` describes an AWS VPC, EKS cluster and node group, RDS PostgreSQL, ElastiCache Redis and an S3 bucket. It is a sketch and has not been validated:
 
-Configured in `argo-rollouts/canary-strategies/clinical-gateway-canary.yaml` using Istio traffic routing (`clinical-gateway-vs`) with 10% and 50% steps and Prometheus analysis checks:
+- The EKS endpoint is private by default. To enable the public endpoint set `cluster_endpoint_public_access = true` and list explicit CIDRs in `public_access_cidrs`; `0.0.0.0/0` is rejected.
+- The RDS master credential is managed by RDS in Secrets Manager. The Redis auth token has no default; pass it with `TF_VAR_redis_auth_token`.
+- Route tables and NAT are not defined, so private nodes cannot reach the internet or the EKS API until they are added. Provide `kubernetes_version` explicitly.
+- Backend settings come from `terraform init -backend-config=...`.
 
-```bash
-kubectl apply -f argo-rollouts/analysis-templates/analysis-templates.yaml
-kubectl apply -f argo-rollouts/canary-strategies/clinical-gateway-canary.yaml
-```
+## Examples and archive
 
-### Blue-Green Rollout
+These are kept for reference and are not part of the route above. Each file starts with a one-line note.
 
-Configured in `argo-rollouts/blue-green-strategies/clinical-gateway-bluegreen.yaml` and `model-serving-bluegreen.yaml` with `activeService`, `previewService`, and manual promotion (`autoPromotionEnabled: false`):
+| Path | Content |
+|------|---------|
+| `examples/manifests/` | Kafka, Spark, Airflow, feature store, S3 variants, HPA, PDB, ingress, backups, LocalStack |
+| `examples/helm-charts/` | Umbrella chart; the layer charts have values but few templates |
+| `examples/scripts/` | Earlier setup and deployment scripts |
+| `examples/workflows/` | Earlier GitHub Actions workflows (not executed by GitHub from here) |
+| `examples/docs/` | Storage design notes |
+| `istio/`, `argo-rollouts/` | Mesh and rollout examples for the Java clinical-data-gateway and model serving |
+| `security/snyk-config/`, `security/trivy-config/` | Scanner configuration examples |
+| `kubernetes-manifests/orchestration/airflow-secrets.yaml` | ExternalSecret example for Airflow |
+| `archive/` | Retired per-layer Argo CD Applications |
+| `localstack/` | LocalStack integration (see its own document) |
 
-```bash
-kubectl apply -f argo-rollouts/blue-green-strategies/clinical-gateway-bluegreen.yaml
-```
+## Checks
 
-## Storage Overview
-
-The manifests split storage between Kubernetes PersistentVolumeClaims (block storage) and MinIO S3 (object storage):
-
-- **Block storage (PVCs, ~50Gi total)**: PostgreSQL for MLflow (10Gi), PostgreSQL for Airflow (10Gi), Redis (5Gi), Kafka (20Gi), Zookeeper (5Gi).
-- **Object storage (MinIO S3)**: `mlflow-artifacts`, `model-artifacts`, `airflow-logs`, `feature-store`, `training-data`, `backups`, and `kubernetes-volumes`.
-
-Configure MinIO buckets and deploy the S3-backed manifests:
-
-```bash
-./scripts/setup-minio-storage.sh
-
-kubectl apply -f kubernetes-manifests/ml-pipeline/mlflow-s3.yaml
-kubectl apply -f kubernetes-manifests/orchestration/airflow-s3-logs.yaml
-kubectl apply -f kubernetes-manifests/feature-engineering/feature-store-s3.yaml
-kubectl apply -f kubernetes-manifests/ml-pipeline/model-serving-s3.yaml
-```
-
-## Documentation
-
-- [Deployment Guide](DEPLOYMENT_GUIDE.md) - Step-by-step deployment, operational manifests, ArgoCD, Istio, and troubleshooting
-- [Storage Architecture](STORAGE_ARCHITECTURE.md) - Hybrid PVC and MinIO S3 configuration and backup procedures
-- [Storage Comparison](STORAGE_COMPARISON.md) - PVC vs S3 tradeoffs, data flows, and Prometheus alerts
-- [LocalStack Integration](localstack/LOCALSTACK_INTEGRATION.md) - Local emulation for non-S3 AWS services
-- [Level 0-6 Architecture](../docs/product-requirement/ARCHITECTURE_PLAN.md)
-- [Docker Compose Setup](../docker-compose.yml)
-- [GitHub Actions Workflows](../.github/workflows/)
+Without a cluster, these are the useful checks: render each overlay with `kubectl kustomize`, review the output, and validate it with a schema validator such as `kubeconform`. A disposable kind cluster is the next step before any shared environment. Record outcomes where you run them; this repository does not claim any.

@@ -1,164 +1,133 @@
-# Canary Deployment Strategy for Clinical Data Gateway
-# This implements a 10%/90% canary deployment with progressive traffic shifting
-
+# Example, not part of the Kustomize route. Requires Argo Rollouts and Istio.
+# Canary rollout for the Java clinical-data-gateway (port 8080, /api/clinical,
+# Actuator health). Traffic is shifted on the "primary" route of the
+# VirtualService in istio/virtual-services/clinical-gateway.yaml.
+# Apply with: kubectl apply -n <namespace> -f argo-rollouts/
 apiVersion: argoproj.io/v1alpha1
 kind: Rollout
 metadata:
-  name: clinical-gateway
-  namespace: data-ingestion
-  labels:
-    app: clinical-gateway
-    version: canary
+  name: clinical-data-gateway
 spec:
-  # Replica configuration
   replicas: 3
-  
-  # Selector for pods
   selector:
     matchLabels:
-      app: clinical-gateway
-  
-  # Template for pods
+      app: clinical-data-gateway
   template:
     metadata:
       labels:
-        app: clinical-gateway
+        app: clinical-data-gateway
     spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1001
+        runAsGroup: 1001
+        fsGroup: 1001
+        seccompProfile:
+          type: RuntimeDefault
       containers:
-      - name: clinical-gateway
-        image: clinical-gateway:latest
+      - name: clinical-data-gateway
+        image: clinical-data-gateway:latest
         ports:
-        - containerPort: 8080
+        - name: http
+          containerPort: 8080
         env:
-        - name: SPRING_PROFILES_ACTIVE
-          value: "production"
         - name: SERVER_PORT
           value: "8080"
+        - name: SPRING_PROFILES_ACTIVE
+          value: production
+        - name: IBM_MQ_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: clinical-gateway-credentials
+              key: mq-password
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop: ["ALL"]
         resources:
           requests:
-            memory: "512Mi"
-            cpu: "250m"
+            cpu: 250m
+            memory: 512Mi
           limits:
-            memory: "1Gi"
-            cpu: "500m"
+            cpu: 500m
+            memory: 1Gi
+        volumeMounts:
+        - name: temp
+          mountPath: /tmp
+        - name: logs
+          mountPath: /app/logs
         livenessProbe:
           httpGet:
-            path: /actuator/health
-            port: 8080
+            path: /actuator/health/liveness
+            port: http
           initialDelaySeconds: 30
           periodSeconds: 10
         readinessProbe:
           httpGet:
-            path: /actuator/health
-            port: 8080
-          initialDelaySeconds: 5
+            path: /actuator/health/readiness
+            port: http
+          initialDelaySeconds: 10
           periodSeconds: 5
-  
-  # Canary deployment strategy
+      volumes:
+      - name: temp
+        emptyDir: {}
+      - name: logs
+        emptyDir: {}
   strategy:
     canary:
-      # Canary service (10% traffic)
-      canaryService: clinical-gateway-canary
-      
-      # Stable service (90% traffic)
-      stableService: clinical-gateway
-      
-      # Traffic routing with Istio
+      stableService: clinical-data-gateway
+      canaryService: clinical-data-gateway-canary
       trafficRouting:
         istio:
           virtualService:
             name: clinical-gateway-vs
             routes:
             - primary
-        
-      # Step-by-step rollout
       steps:
-      # Step 1: Initial 10% traffic to canary
       - setWeight: 10
-        
-      # Step 2: Pause for 15 minutes to monitor
       - pause:
           duration: 15m
-          
-      # Step 3: Analysis to check metrics
       - analysis:
           templates:
-          - templateName: success-rate-check
+          - templateName: success-rate
           args:
           - name: service-name
-            value: clinical-gateway-canary
-          - name: namespace
-            value: data-ingestion
-          - name: threshold
-            value: "0.95"  # 95% success rate required
-          
-      # Step 4: Increase to 50% traffic
+            value: clinical-data-gateway-canary
       - setWeight: 50
-        
-      # Step 5: Pause for 10 minutes
       - pause:
           duration: 10m
-          
-      # Step 6: Analysis for performance metrics
       - analysis:
           templates:
-          - templateName: performance-check
+          - templateName: latency-check
           args:
           - name: service-name
-            value: clinical-gateway-canary
-          - name: namespace
-            value: data-ingestion
-          - name: response-time-threshold
-            value: "500"  # 500ms max response time
-          
-      # Step 7: Full rollout to 100%
+            value: clinical-data-gateway-canary
+          - name: latency-threshold
+            value: "0.5"
       - setWeight: 100
-
 ---
-# Analysis Template for Success Rate
-apiVersion: argoproj.io/v1alpha1
-kind: AnalysisTemplate
+apiVersion: v1
+kind: Service
 metadata:
-  name: success-rate-check
-  namespace: data-ingestion
+  name: clinical-data-gateway
 spec:
-  metrics:
-  - name: success-rate
-    interval: 30s
-    # Prometheus query for success rate
-    provider:
-      prometheus:
-        address: http://prometheus.observability:9090
-        query: |
-          sum(rate(http_requests_total{service="{{args.service-name}}", status=~"2.."}[5m])) 
-          / 
-          sum(rate(http_requests_total{service="{{args.service-name}}"}[5m]))
-    # Success condition: success rate > threshold
-    successCondition: result > {{args.threshold}}
-    # Failure condition: success rate < 0.8
-    failureCondition: result < 0.8
-
+  selector:
+    app: clinical-data-gateway
+  ports:
+  - name: http
+    port: 80
+    targetPort: http
 ---
-# Analysis Template for Performance
-apiVersion: argoproj.io/v1alpha1
-kind: AnalysisTemplate
+apiVersion: v1
+kind: Service
 metadata:
-  name: performance-check
-  namespace: data-ingestion
+  name: clinical-data-gateway-canary
 spec:
-  metrics:
-  - name: response-time
-    interval: 30s
-    # Prometheus query for response time
-    provider:
-      prometheus:
-        address: http://prometheus.observability:9090
-        query: |
-          histogram_quantile(0.95, 
-            sum(rate(http_request_duration_seconds_bucket{service="{{args.service-name}}"}[5m])) 
-            by (le)
-          )
-    # Success condition: response time < threshold
-    successCondition: result < {{args.response-time-threshold}}
-    # Failure condition: response time > 1000ms
-    failureCondition: result > 1000
+  selector:
+    app: clinical-data-gateway
+  ports:
+  - name: http
+    port: 80
+    targetPort: http

@@ -1,77 +1,131 @@
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
-  name: deny-all-ingress
-  namespace: clinical-mlops
+  name: allow-dns
 spec:
   podSelector: {}
-  policyTypes:
-  - Ingress
-  - Egress
-
----
-apiVersion: networking.k8s.io/v1
-kind: NetworkPolicy
-metadata:
-  name: allow-ingress-from-istio
-  namespace: clinical-mlops
-spec:
-  podSelector: {}
-  policyTypes:
-  - Ingress
-  ingress:
-  - from:
+  policyTypes: [Egress]
+  egress:
+  - to:
     - namespaceSelector:
         matchLabels:
-          name: istio-system
-    ports:
-    - protocol: TCP
-      port: 80
-    - protocol: TCP
-      port: 443
-    - protocol: TCP
-      port: 8080
-    - protocol: TCP
-      port: 8000
-
----
-apiVersion: networking.k8s.io/v1
-kind: NetworkPolicy
-metadata:
-  name: allow-egress-to-dns
-  namespace: clinical-mlops
-spec:
-  podSelector: {}
-  policyTypes:
-  - Egress
-  egress:
-  - to: []
+          kubernetes.io/metadata.name: kube-system
+      podSelector:
+        matchLabels:
+          k8s-app: kube-dns
     ports:
     - protocol: UDP
       port: 53
-
+    - protocol: TCP
+      port: 53
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
-  name: clinical-gateway-netpol
-  namespace: clinical-mlops
+  name: model-serving-ingress
 spec:
   podSelector:
     matchLabels:
-      app: clinical-gateway
-  policyTypes:
-  - Ingress
-  - Egress
+      app: model-serving
+  policyTypes: [Ingress]
   ingress:
   - from:
-    - namespaceSelector:
+    - podSelector:
         matchLabels:
-          name: istio-system
+          model-serving-client: "true"
     ports:
     - protocol: TCP
       port: 8000
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: model-serving-to-mlflow-egress
+spec:
+  podSelector:
+    matchLabels:
+      app: model-serving
+  policyTypes: [Egress]
+  egress:
+  - to:
+    - podSelector:
+        matchLabels:
+          app: mlflow
+    ports:
+    - protocol: TCP
+      port: 5000
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: model-serving-to-mlflow-ingress
+spec:
+  podSelector:
+    matchLabels:
+      app: mlflow
+  policyTypes: [Ingress]
+  ingress:
+  - from:
+    - podSelector:
+        matchLabels:
+          app: model-serving
+    ports:
+    - protocol: TCP
+      port: 5000
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: model-serving-to-redis-egress
+spec:
+  podSelector:
+    matchLabels:
+      app: model-serving
+  policyTypes: [Egress]
+  egress:
+  - to:
+    - podSelector:
+        matchLabels:
+          app: redis
+    ports:
+    - protocol: TCP
+      port: 6379
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: model-serving-to-redis-ingress
+spec:
+  podSelector:
+    matchLabels:
+      app: redis
+  policyTypes: [Ingress]
+  ingress:
+  - from:
+    - podSelector:
+        matchLabels:
+          app: model-serving
+    ports:
+    - protocol: TCP
+      port: 6379
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: mlflow-to-postgres-mlflow-egress
+spec:
+  podSelector:
+    matchLabels:
+      app: mlflow
+  policyTypes: [Egress]
   egress:
   - to:
     - podSelector:
@@ -80,73 +134,93 @@ spec:
     ports:
     - protocol: TCP
       port: 5432
-  - to:
-    - podSelector:
-        matchLabels:
-          app: redis
-    ports:
-    - protocol: TCP
-      port: 6379
-  - to:
-    - podSelector:
-        matchLabels:
-          app: kafka
-    ports:
-    - protocol: TCP
-      port: 9092
-
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
-  name: database-netpol
-  namespace: clinical-mlops
+  name: mlflow-to-postgres-mlflow-ingress
 spec:
   podSelector:
     matchLabels:
       app: postgres-mlflow
-  policyTypes:
-  - Ingress
-  - Egress
+  policyTypes: [Ingress]
   ingress:
   - from:
     - podSelector:
         matchLabels:
-          app: clinical-gateway
-    - podSelector:
-        matchLabels:
           app: mlflow
-    - podSelector:
-        matchLabels:
-          app: airflow
     ports:
     - protocol: TCP
       port: 5432
-  egress:
-  - to: []
-    ports:
-    - protocol: TCP
-      port: 53
-    - protocol: UDP
-      port: 53
-
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
-  name: monitoring-netpol
-  namespace: clinical-mlops
+  name: mlflow-to-minio-egress
 spec:
   podSelector:
     matchLabels:
-      app: prometheus
-  policyTypes:
-  - Ingress
-  - Egress
-  ingress:
-  - from: []
+      app: mlflow
+  policyTypes: [Egress]
   egress:
-  - to: []
   - to:
     - podSelector:
-        matchLabels: {}
+        matchLabels:
+          app: minio
+    ports:
+    - protocol: TCP
+      port: 9000
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: mlflow-to-minio-ingress
+spec:
+  podSelector:
+    matchLabels:
+      app: minio
+  policyTypes: [Ingress]
+  ingress:
+  - from:
+    - podSelector:
+        matchLabels:
+          app: mlflow
+    ports:
+    - protocol: TCP
+      port: 9000
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: minio-setup-to-minio-egress
+spec:
+  podSelector:
+    matchLabels:
+      app: minio-setup
+  policyTypes: [Egress]
+  egress:
+  - to:
+    - podSelector:
+        matchLabels:
+          app: minio
+    ports:
+    - protocol: TCP
+      port: 9000
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: minio-setup-to-minio-ingress
+spec:
+  podSelector:
+    matchLabels:
+      app: minio
+  policyTypes: [Ingress]
+  ingress:
+  - from:
+    - podSelector:
+        matchLabels:
+          app: minio-setup
+    ports:
+    - protocol: TCP
+      port: 9000

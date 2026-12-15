@@ -10,18 +10,22 @@ experiment:
 
 # MLflow settings
 mlflow:
-  tracking_uri: "http://mlflow-server:5000"
-  artifact_location: "s3://clinical-mlops/mlflow-artifacts/"
+  tracking_uri: "${MLFLOW_TRACKING_URI}"
+  artifact_location: "s3://${S3_BUCKET}/mlflow-artifacts/"
   autolog: true
 
 # Data configuration
 data:
   # Feature store path
-  offline_store_path: "s3a://clinical-mlops/features/offline/"
+  offline_store_path: "s3a://${S3_BUCKET}/features/offline/"
   
-  # Date range for training
-  start_date: "2025-09-01"
-  end_date: "2025-10-25"
+  # Explicit range of offline `date=` partitions to train on (YYYY-MM-DD, inclusive).
+  # No default: the run fails if either value is empty or no rows fall in the range.
+  start_date: "${TRAIN_START_DATE}"
+  end_date: "${TRAIN_END_DATE}"
+
+  # Rows this close before the next split are dropped, so 24-hour labels never reach into it
+  embargo_hours: 24
   
   # Target variable
   target_column: "adverse_event_24h"
@@ -32,6 +36,7 @@ data:
     - "timestamp"
     - "updated_at"
     - "adverse_event_24h"
+    - "label_follow_up_complete"
     - "date"
     - "processing_date"
     - "processed_at"
@@ -49,14 +54,14 @@ data:
 
 # S3/MinIO configuration
 s3:
-  endpoint: "http://minio:9000"
+  endpoint: "${S3_ENDPOINT}"
   access_key: "${S3_ACCESS_KEY}"
   secret_key: "${S3_SECRET_KEY}"
 
 # Preprocessing configuration
 preprocessing:
   # Handle missing values
-  missing_strategy: "mean"  # mean, median, drop
+  missing_strategy: "mean"  # mean, median, most_frequent
   
   # Scaling strategy
   scaler: "standard"  # standard, minmax, robust
@@ -115,9 +120,10 @@ models:
       rounds: 15
       verbose: 10
   
-  # Neural Network
+  # Neural Network. Off by default: it cannot be registered (serving does not ship PyTorch),
+  # so enabling it only adds a comparison run.
   neural_network:
-    enabled: true
+    enabled: false
     architecture:
       input_dim: null  # Will be set automatically
       hidden_layers: [256, 128, 64]
@@ -134,18 +140,19 @@ models:
         min_delta: 0.001
     device: "cpu"  # cpu or cuda
 
-# Ensemble configuration
+# Ensemble configuration. Not wired into the training entry point: training fails if true.
 ensemble:
-  enabled: true
+  enabled: false
   method: "voting"  # voting or stacking
   voting_type: "soft"  # hard or soft
   weights: null  # null for equal weights, or [w1, w2, w3, w4]
 
 # Evaluation thresholds
 evaluation:
-  # Minimum performance requirements
+  # Registration gates, checked on the validation split. A model is registered only if
+  # both pass; otherwise training fails and nothing is registered.
   min_auc: 0.70
-  min_precision_at_80_recall: 0.30
+  min_precision_at_80_recall: 0.30  # measured at target_recall below
   
   # Target recall for threshold optimization
   target_recall: 0.80

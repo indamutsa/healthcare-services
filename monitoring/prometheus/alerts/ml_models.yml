@@ -1,35 +1,17 @@
+# Alerts on the series exposed by applications/model-serving/metrics.py.
+# Accuracy and drift are not exported by any service, so they have no alert here.
 groups:
   - name: ml_models
     rules:
-      - alert: ModelAccuracyDropping
-        expr: model_accuracy < 0.85
-        for: 10m
-        labels:
-          severity: warning
-          service: ml-pipeline
-        annotations:
-          summary: "Model accuracy dropping for {{ $labels.model_name }}"
-          description: "Model accuracy is {{ $value }} for {{ $labels.model_name }}, below threshold of 0.85"
-
       - alert: ModelPredictionLatencyHigh
-        expr: model_prediction_latency_seconds > 1.0
+        expr: histogram_quantile(0.95, sum by (le) (rate(prediction_duration_seconds_bucket[5m]))) > 1.0
         for: 5m
         labels:
           severity: warning
           service: ml-pipeline
         annotations:
-          summary: "High model prediction latency for {{ $labels.model_name }}"
-          description: "Prediction latency is {{ $value }} seconds for {{ $labels.model_name }}, above threshold of 1.0s"
-
-      - alert: ModelDriftDetected
-        expr: model_drift_score > 0.7
-        for: 15m
-        labels:
-          severity: critical
-          service: ml-pipeline
-        annotations:
-          summary: "Model drift detected for {{ $labels.model_name }}"
-          description: "Model drift score is {{ $value }} for {{ $labels.model_name }}, above threshold of 0.7"
+          summary: "High model prediction latency"
+          description: "The 95th percentile of prediction time is {{ $value }} seconds, above the 1.0s threshold"
 
       - alert: ModelServingDown
         expr: up{job="model-serving"} == 0
@@ -48,8 +30,8 @@ groups:
           severity: info
           service: ml-pipeline
         annotations:
-          summary: "High model request rate for {{ $labels.model_name }}"
-          description: "Request rate is {{ $value }} requests/second for {{ $labels.model_name }}"
+          summary: "High model request rate"
+          description: "Request rate is {{ $value }} requests/second"
 
       - alert: ModelFailureRateHigh
         expr: rate(model_failures_total[5m]) / rate(model_requests_total[5m]) > 0.05
@@ -58,5 +40,5 @@ groups:
           severity: warning
           service: ml-pipeline
         annotations:
-          summary: "High model failure rate for {{ $labels.model_name }}"
-          description: "Failure rate is {{ $value }} for {{ $labels.model_name }}, above threshold of 5%"
+          summary: "High model failure rate"
+          description: "Failure rate is {{ $value }}, above the 5% threshold"

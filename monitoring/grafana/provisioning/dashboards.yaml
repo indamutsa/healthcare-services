@@ -1,42 +1,12 @@
 apiVersion: 1
 
 providers:
-  - name: 'default'
+  - name: 'clinical-mlops'
     orgId: 1
-    folder: ''
+    folder: 'Clinical MLOps'
     type: file
-    disableDeletion: false
-    updateIntervalSeconds: 10
-    allowUiUpdates: true
+    disableDeletion: true
+    updateIntervalSeconds: 30
+    allowUiUpdates: false
     options:
-      path: /etc/grafana/provisioning/dashboards
-
-  - name: 'clinical-dashboards'
-    orgId: 1
-    folder: 'Clinical Trials'
-    type: file
-    disableDeletion: false
-    updateIntervalSeconds: 10
-    allowUiUpdates: true
-    options:
-      path: /etc/grafana/provisioning/dashboards
-
-  - name: 'ml-dashboards'
-    orgId: 1
-    folder: 'ML Pipeline'
-    type: file
-    disableDeletion: false
-    updateIntervalSeconds: 10
-    allowUiUpdates: true
-    options:
-      path: /etc/grafana/provisioning/dashboards
-
-  - name: 'infrastructure-dashboards'
-    orgId: 1
-    folder: 'Infrastructure'
-    type: file
-    disableDeletion: false
-    updateIntervalSeconds: 10
-    allowUiUpdates: true
-    options:
-      path: /etc/grafana/provisioning/dashboards
+      path: /var/lib/grafana/dashboards

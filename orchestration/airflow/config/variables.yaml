@@ -1,4 +1,12 @@
+# Example Airflow variables. The repository has no loader for this file; create the entries you need
+# with `airflow variables set <key> <value>`. Only feature_engineering_image is required by the
+# scheduled DAG (feature_engineering_schedule). Set it to the image built for the feature-engineering
+# service. Webhook URLs and other secrets belong in an Airflow connection, not in a variable.
 variables:
+  - key: feature_engineering_image
+    value: "<feature-engineering image name:tag>"
+    description: Image the feature_engineering_schedule DAG runs (required)
+
   - key: clinical_data_bucket
     value: clinical-mlops
     description: MinIO bucket for clinical data storage
@@ -50,14 +58,6 @@ variables:
   - key: model_performance_threshold
     value: 0.85
     description: Minimum model performance threshold for promotion
-
-  - key: alert_email_recipients
-    value: clinical-mlops-team@example.com
-    description: Email recipients for pipeline alerts
-
-  - key: slack_webhook_url
-    value: https://hooks.slack.com/services/clinical-alerts
-    description: Slack webhook for notifications
 
   - key: max_retry_attempts
     value: 3

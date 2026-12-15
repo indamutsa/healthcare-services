@@ -367,7 +367,7 @@ def main():
     """Main function to run the clinical data generator"""
     parser = argparse.ArgumentParser(description='Generate clinical trial data')
     default_endpoint = os.getenv('GEN_ENDPOINT') or (
-        'http://clinical-gateway:8080' if Path('/.dockerenv').exists() else 'http://localhost:8080'
+        'http://clinical-gateway:8080' if Path('/.dockerenv').exists() else 'http://localhost:8082'
     )
     parser.add_argument('--endpoint', default=default_endpoint,
                         help='Clinical data gateway endpoint URL')

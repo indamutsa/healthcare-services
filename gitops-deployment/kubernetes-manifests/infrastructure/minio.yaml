@@ -2,9 +2,10 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: minio
-  namespace: clinical-mlops
 spec:
   replicas: 1
+  strategy:
+    type: Recreate
   selector:
     matchLabels:
       app: minio
@@ -13,9 +14,18 @@ spec:
       labels:
         app: minio
     spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
       containers:
       - name: minio
         image: minio/minio:RELEASE.2025-09-07T16-13-09Z-cpuv1
+        args: ["server", "/data", "--console-address", ":9001"]
         env:
         - name: MINIO_ROOT_USER
           valueFrom:
@@ -27,88 +37,125 @@ spec:
             secretKeyRef:
               name: minio-credentials
               key: secretKey
-        command:
-        - /bin/sh
-        - -c
-        - |
-          minio server /data --console-address ':9001' --address ':9000'
+        - name: HOME
+          value: /tmp
         ports:
-        - containerPort: 9000
-        - containerPort: 9001
+        - name: s3
+          containerPort: 9000
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop: ["ALL"]
+        resources:
+          requests:
+            cpu: 200m
+            memory: 256Mi
+          limits:
+            cpu: "1"
+            memory: 1Gi
         volumeMounts:
-        - name: minio-data
+        - name: data
           mountPath: /data
+        - name: temp
+          mountPath: /tmp
+        readinessProbe:
+          httpGet:
+            path: /minio/health/ready
+            port: s3
+          periodSeconds: 5
         livenessProbe:
-          exec:
-            command:
-            - /bin/sh
-            - -c
-            - mc ready local
-          initialDelaySeconds: 30
-          periodSeconds: 10
+          httpGet:
+            path: /minio/health/live
+            port: s3
+          periodSeconds: 15
       volumes:
-      - name: minio-data
+      - name: data
         persistentVolumeClaim:
           claimName: minio-pvc
+      - name: temp
+        emptyDir: {}
 ---
 apiVersion: v1
 kind: Service
 metadata:
   name: minio
-  namespace: clinical-mlops
 spec:
   selector:
     app: minio
   ports:
-  - name: api
+  - name: s3
     port: 9000
-    targetPort: 9000
-  - name: console
-    port: 9001
-    targetPort: 9001
+    targetPort: s3
 ---
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
   name: minio-pvc
-  namespace: clinical-mlops
 spec:
+  storageClassName: standard
   accessModes:
   - ReadWriteOnce
   resources:
     requests:
-      storage: 20Gi
+      storage: 10Gi
 ---
 apiVersion: batch/v1
 kind: Job
 metadata:
   name: minio-setup
-  namespace: clinical-mlops
 spec:
+  backoffLimit: 6
+  activeDeadlineSeconds: 600
   template:
+    metadata:
+      labels:
+        app: minio-setup
     spec:
+      restartPolicy: OnFailure
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
       containers:
-      - name: minio-setup
+      - name: create-bucket
         image: minio/mc:RELEASE.2025-08-13T08-35-41Z-cpuv1
-        command:
-        - /bin/sh
-        - -c
+        command: ["/bin/sh", "-ec"]
+        args:
         - |
-          echo '[INFO] Waiting for MinIO to become ready...'
-          until mc alias set myminio http://minio:9000 minioadmin minioadmin 2>/dev/null; do
-            echo 'Waiting for MinIO...'
-            sleep 2
-          done
-          echo '[INFO] Configuring MinIO client (mc)...'
-          mc alias set myminio http://minio:9000 minioadmin minioadmin
-          echo '[INFO] Creating buckets...'
-          mc mb myminio/clinical-mlops --ignore-existing
-          mc mb myminio/mlflow-artifacts --ignore-existing
-          mc mb myminio/dvc-storage --ignore-existing
-          echo '[INFO] Applying anonymous download policies...'
-          mc anonymous set download myminio/clinical-mlops
-          mc anonymous set download myminio/mlflow-artifacts
-          mc anonymous set download myminio/dvc-storage
-          echo '[OK] Buckets configured:'
-          mc ls myminio/
-      restartPolicy: Never
+          mc alias set artifacts http://minio:9000 "$MINIO_ACCESS_KEY" "$MINIO_SECRET_KEY" >/dev/null 2>&1
+          mc mb --ignore-existing artifacts/mlflow-artifacts
+        env:
+        - name: MC_CONFIG_DIR
+          value: /tmp/mc
+        - name: MINIO_ACCESS_KEY
+          valueFrom:
+            secretKeyRef:
+              name: minio-credentials
+              key: accessKey
+        - name: MINIO_SECRET_KEY
+          valueFrom:
+            secretKeyRef:
+              name: minio-credentials
+              key: secretKey
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop: ["ALL"]
+        resources:
+          requests:
+            cpu: 50m
+            memory: 64Mi
+          limits:
+            cpu: 250m
+            memory: 128Mi
+        volumeMounts:
+        - name: temp
+          mountPath: /tmp
+      volumes:
+      - name: temp
+        emptyDir: {}

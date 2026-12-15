@@ -42,7 +42,7 @@ start_orchestration() {
 
     # Start orchestration services
     log_info "Starting orchestration services..."
-    docker compose up -d "${ORCHESTRATION_SERVICES[@]}"
+    docker compose --profile orchestration up -d "${ORCHESTRATION_SERVICES[@]}" || return $?
 
     # Wait for services to be ready
     log_info "Waiting for Airflow services to be ready..."
@@ -52,62 +52,21 @@ start_orchestration() {
     check_airflow_health
 
     log_success "Airflow orchestration layer started successfully"
-    log_info "Airflow Webserver: http://localhost:8085"
-    log_info "Default credentials: admin / admin"
+    log_info "Airflow Webserver: http://127.0.0.1:8085"
+    log_info "Sign in with AIRFLOW_ADMIN_USER / AIRFLOW_ADMIN_PASSWORD from .env"
 }
 
 # Stop Orchestration Services
 stop_orchestration() {
-    local remove_volumes="$1"
-    local cascade="${2:-true}"
-
-    print_header "Cascade Stop: Level 5 -> 4 -> 3 -> 2 -> 1 -> 0"
-
-    echo -e "${YELLOW}This will stop levels: 5, 4, 3, 2, 1, 0${NC}"
-    echo ""
-
     print_level_header 5 "Stopping"
-
-    if check_level_running 5; then
-        echo "Services to stop:"
-        for service in ${LEVEL_SERVICES[5]}; do
-            if check_service_running "$service"; then
-                echo -e "  - $service ${RED}[STOPPING]${NC}"
-            else
-                echo -e "  - $service ${YELLOW}[ALREADY STOPPED]${NC}"
-            fi
-        done
-        echo ""
-
-        log_info "Stopping orchestration services..."
-        docker_compose_down 5 "$remove_volumes"
-
-        if [ "$remove_volumes" = true ]; then
-            log_warning "Airflow volumes and data have been removed"
-        else
-            log_success "Airflow services stopped (volumes preserved)"
-        fi
-    else
-        log_warning "Level 5 is already stopped"
-    fi
-
-    # Then cascade to lower levels if requested
-    if [ "$cascade" = true ]; then
-        echo ""
-        stop_ml_pipeline "$remove_volumes" "$cascade"
-        echo ""
-        log_success "Cascade stop complete (Levels 5 -> 0 stopped)"
-    else
-        echo ""
-        log_success "Level 5 stopped (no cascade)"
-    fi
+    docker_compose_down 5
 }
 
 # Rebuild Orchestration Services
 rebuild_orchestration() {
     print_header "Rebuilding Level 5 - Orchestration (Airflow)"
 
-    stop_orchestration false
+    stop_orchestration
     start_orchestration true
 }
 
@@ -124,7 +83,7 @@ check_airflow_health() {
         log_info "Health check attempt $attempt/$max_attempts..."
 
         # Check webserver
-        if curl -f http://localhost:8085/health >/dev/null 2>&1; then
+        if curl -f http://127.0.0.1:8085/health >/dev/null 2>&1; then
             webserver_healthy=true
             log_success "Airflow webserver is healthy"
         else
@@ -174,7 +133,7 @@ show_orchestration_status() {
 
     echo ""
     echo -e "${CYAN}Health Status:${NC}"
-    if curl -f http://localhost:8085/health >/dev/null 2>&1; then
+    if curl -f http://127.0.0.1:8085/health >/dev/null 2>&1; then
         echo "  - Webserver: ${GREEN}Healthy${NC}"
     else
         echo "  - Webserver: ${RED}Unhealthy${NC}"
@@ -191,13 +150,13 @@ show_orchestration_status() {
 show_orchestration_urls() {
     print_header "Orchestration Service URLs"
 
-    echo "  - Airflow Webserver: http://localhost:8085"
-    echo "    - Default credentials: admin / admin"
+    echo "  - Airflow Webserver: http://127.0.0.1:8085"
+    echo "    - Sign in with AIRFLOW_ADMIN_USER / AIRFLOW_ADMIN_PASSWORD from .env"
     echo "    - DAGs: Clinical Data Pipeline, Model Monitoring, etc."
     echo ""
     echo "  - Useful endpoints:"
-    echo "    - Health: http://localhost:8085/health"
-    echo "    - API: http://localhost:8085/api/v1/"
+    echo "    - Health: http://127.0.0.1:8085/health"
+    echo "    - API: http://127.0.0.1:8085/api/v1/"
 }
 
 # Run Orchestration Health Checks
@@ -207,7 +166,7 @@ run_orchestration_health_checks() {
     local all_healthy=true
 
     echo -e "${CYAN}Checking Airflow Webserver...${NC}"
-    if curl -f http://localhost:8085/health >/dev/null 2>&1; then
+    if curl -f http://127.0.0.1:8085/health >/dev/null 2>&1; then
         echo "  ${GREEN}[OK]${NC} Webserver responding"
     else
         echo "  ${RED}[FAIL]${NC} Webserver not responding"
@@ -255,7 +214,7 @@ quick_orchestration_status() {
     local webserver_status="Unknown"
     local scheduler_status="Unknown"
 
-    if curl -f http://localhost:8085/health >/dev/null 2>&1; then
+    if curl -f http://127.0.0.1:8085/health >/dev/null 2>&1; then
         webserver_status="${GREEN}Running${NC}"
     else
         webserver_status="${RED}Stopped${NC}"
@@ -275,17 +234,10 @@ quick_orchestration_status() {
 init_airflow_db() {
     print_header "Initializing Airflow Database"
 
-    log_info "Running Airflow database initialization..."
-    docker compose run --rm airflow-init airflow db init
-
-    log_info "Creating Airflow admin user..."
-    docker compose run --rm airflow-init airflow users create \
-        --username admin \
-        --firstname Admin \
-        --lastname User \
-        --role Admin \
-        --email admin@clinical-trials.local \
-        --password admin
+    # The airflow-init service migrates the database and creates the admin user
+    # from AIRFLOW_ADMIN_USER / AIRFLOW_ADMIN_PASSWORD in .env.
+    log_info "Running airflow-init..."
+    docker compose --profile orchestration run --rm airflow-init || return $?
 
     log_success "Airflow database initialized"
 }

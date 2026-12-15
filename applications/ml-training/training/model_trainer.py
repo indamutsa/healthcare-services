@@ -28,7 +28,7 @@ class ModelTrainer:
         """
         self.config = config
         self.logger = logger
-        self.evaluator = ModelEvaluator()
+        self.evaluator = ModelEvaluator(config['evaluation']['target_recall'])
         self.results = {}
     
     def train_all_models(
@@ -43,6 +43,12 @@ class ModelTrainer:
         print(f"\n{'='*80}")
         print("TRAINING INDIVIDUAL MODELS")
         print(f"{'='*80}")
+
+        if self.config.get('ensemble', {}).get('enabled'):
+            raise ValueError(
+                "ensemble.enabled is true, but the ensemble is not part of this training "
+                "entry point. Set ensemble.enabled to false."
+            )
         
         # Train each enabled model
         if self.config['models']['logistic_regression']['enabled']:
@@ -75,7 +81,7 @@ class ModelTrainer:
         print("Training: Logistic Regression")
         print(f"{'-'*60}")
         
-        with mlflow.start_run(run_name="logistic_regression", nested=True):
+        with mlflow.start_run(run_name="logistic_regression", nested=True) as run:
             # Get parameters
             params = self.config['models']['logistic_regression']['params']
             
@@ -104,7 +110,9 @@ class ModelTrainer:
             )
             
             # Store results
-            self.results['logistic_regression'] = val_metrics
+            self.results['logistic_regression'] = {
+                **val_metrics, 'run_id': run.info.run_id, 'registrable': True
+            }
             
             print(f"[OK] Logistic Regression - Val AUC: {val_metrics['roc_auc']:.4f}")
     
@@ -116,7 +124,7 @@ class ModelTrainer:
         print("Training: Random Forest")
         print(f"{'-'*60}")
         
-        with mlflow.start_run(run_name="random_forest", nested=True):
+        with mlflow.start_run(run_name="random_forest", nested=True) as run:
             # Get parameters
             params = self.config['models']['random_forest']['params']
             
@@ -145,7 +153,9 @@ class ModelTrainer:
             )
             
             # Store results
-            self.results['random_forest'] = val_metrics
+            self.results['random_forest'] = {
+                **val_metrics, 'run_id': run.info.run_id, 'registrable': True
+            }
             
             print(f"[OK] Random Forest - Val AUC: {val_metrics['roc_auc']:.4f}")
     
@@ -157,48 +167,48 @@ class ModelTrainer:
         print("Training: XGBoost")
         print(f"{'-'*60}")
         
-        with mlflow.start_run(run_name="xgboost", nested=True):
+        with mlflow.start_run(run_name="xgboost", nested=True) as run:
             # Get parameters
             params = self.config['models']['xgboost']['params'].copy()
             n_estimators = params.pop('n_estimators')
             seed = params.pop('seed')
+            early_stopping = self.config['models']['xgboost']['early_stopping']
+            rounds = early_stopping['rounds'] if early_stopping.get('enabled', True) else None
             
             # Log parameters and tags
             mlflow.log_params({**params, 'n_estimators': n_estimators, 'seed': seed})
-            mlflow.set_tags({'model_type': 'xgboost', 'framework': 'xgboost'})
+            mlflow.set_tags({'model_type': 'xgboost', 'framework': 'sklearn'})
             
-            # Create DMatrix
-            dtrain = xgb.DMatrix(X_train, label=y_train)
-            dval = xgb.DMatrix(X_val, label=y_val)
-            dtest = xgb.DMatrix(X_test, label=y_test)
-            
-            # Train with evaluation
-            evals_result = {}
-            evals = [(dtrain, 'train'), (dval, 'val')]
-            
-            model = xgb.train(
-                params=params,
-                dtrain=dtrain,
-                num_boost_round=n_estimators,
-                evals=evals,
-                early_stopping_rounds=self.config['models']['xgboost']['early_stopping']['rounds'],
-                evals_result=evals_result,
-                verbose_eval=False
+            # The scikit-learn API gives predict_proba, which the registered pipeline needs.
+            model = xgb.XGBClassifier(
+                n_estimators=n_estimators,
+                random_state=seed,
+                early_stopping_rounds=rounds,
+                **params
+            )
+            model.fit(
+                X_train, y_train,
+                eval_set=[(X_train, y_train), (X_val, y_val)],
+                verbose=False
             )
             
             # Log training history
-            self.logger.log_training_history(evals_result)
+            history = model.evals_result()
+            self.logger.log_training_history({
+                'train': history['validation_0'],
+                'val': history['validation_1']
+            })
             
             # Evaluate
-            y_val_pred = model.predict(dval)
-            y_test_pred = model.predict(dtest)
-            val_metrics, test_metrics = self.evaluator.evaluate_predictions(
-                y_val, y_val_pred, y_test, y_test_pred
+            val_metrics, test_metrics = self.evaluator.evaluate(
+                model, X_val, y_val, X_test, y_test
             )
             
             # Log everything to MLflow
-            self.logger.log_xgboost_results(
+            self.logger.log_model_results(
                 model=model,
+                model_name="XGBoost",
+                model_type='sklearn',
                 val_metrics=val_metrics,
                 test_metrics=test_metrics,
                 X_val=X_val,
@@ -206,7 +216,9 @@ class ModelTrainer:
             )
             
             # Store results
-            self.results['xgboost'] = val_metrics
+            self.results['xgboost'] = {
+                **val_metrics, 'run_id': run.info.run_id, 'registrable': True
+            }
             
             print(f"[OK] XGBoost - Val AUC: {val_metrics['roc_auc']:.4f}")
     
@@ -218,7 +230,7 @@ class ModelTrainer:
         print("Training: Neural Network")
         print(f"{'-'*60}")
         
-        with mlflow.start_run(run_name="neural_network", nested=True):
+        with mlflow.start_run(run_name="neural_network", nested=True) as run:
             # Log parameters and tags
             mlflow.log_params({
                 **self.config['models']['neural_network']['architecture'],
@@ -250,6 +262,10 @@ class ModelTrainer:
             )
             
             # Store results
-            self.results['neural_network'] = val_metrics
+            # Compared and logged, never registered: the serving image does not ship PyTorch
+            # and the artifact does not own preprocessing.
+            self.results['neural_network'] = {
+                **val_metrics, 'run_id': run.info.run_id, 'registrable': False
+            }
             
             print(f"[OK] Neural Network - Val AUC: {val_metrics['roc_auc']:.4f}")

@@ -1,3 +1,4 @@
+# Pipeline sketch: placeholder components return fixed values; not run, compiled in CI, or deployed.
 """
 Kubeflow HPO (Hyperparameter Optimization) Pipeline
 Hyperparameter tuning pipeline for clinical trial models
@@ -20,12 +21,8 @@ def create_hpo_pipeline(
         experiment_name: Name of the MLflow experiment
         pipeline_name: Name of the pipeline
     """
-    try:
-        from kfp import dsl
-        from kfp.components import create_component_from_func
-    except ImportError:
-        print("KFP is unavailable. Pipeline definition skipped.")
-        return None
+    from kfp import dsl
+    from kfp.components import create_component_from_func
 
     import sys
     import os
@@ -48,6 +45,7 @@ def create_hpo_pipeline(
         data_path: str = '/data/clinical_data.parquet',
         model_name: str = 'clinical_trial_predictor',
         n_trials: int = 10,
+        min_accuracy: float = 0.80,
     ):
         """HPO pipeline definition"""
         
@@ -64,14 +62,16 @@ def create_hpo_pipeline(
         # Evaluate best model
         eval_task = evaluate_op(
             model_path=train_task.outputs['model_path'],
-            test_data_path=data_path
+            test_data_path=data_path,
+            min_accuracy=min_accuracy
         )
         
-        # Register best model
-        register_task = register_op(
-            model_path=train_task.outputs['model_path'],
-            model_name=f"{model_name}_hpo"
-        ).after(eval_task)
+        # Register the best model only if the evaluated accuracy reaches the threshold
+        with dsl.Condition(eval_task.outputs['accuracy'] >= min_accuracy):
+            register_op(
+                model_path=train_task.outputs['model_path'],
+                model_name=f"{model_name}_hpo"
+            )
     
     return hpo_pipeline
 

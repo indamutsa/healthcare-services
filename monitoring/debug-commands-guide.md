@@ -8,18 +8,18 @@ This guide provides debugging commands and technical directives for monitoring a
 ### System Health & Status
 ```bash
 # Check all service status
-docker-compose ps
+docker compose ps
 
 # Check resource usage across all containers
 docker stats --no-stream --format "table {{.Name}}\t{{.CPUPerc}}\t{{.MemUsage}}\t{{.MemPerc}}\t{{.NetIO}}\t{{.BlockIO}}"
 
 # View detailed container information
-docker-compose logs --tail=50 --follow
+docker compose logs --tail=50 --follow
 
 # Check specific service logs
-docker-compose logs clinical-gateway --tail=100 --follow
-docker-compose logs lab-processor --tail=100 --follow
-docker-compose logs spark-master --tail=100 --follow
+docker compose logs clinical-gateway --tail=100 --follow
+docker compose logs lab-processor --tail=100 --follow
+docker compose logs spark-master --tail=100 --follow
 ```
 
 ### Resource Monitoring
@@ -213,11 +213,11 @@ curl -s 'http://localhost:9090/api/v1/query?query=up{job="clinical-services"}' |
 # Check Grafana health
 curl -s http://localhost:3000/api/health | jq
 
-# List dashboards
-curl -s -u admin:admin http://localhost:3000/api/search | jq
+# List dashboards (create a service account token in Grafana and export it first)
+curl -s -H "Authorization: Bearer $GRAFANA_API_TOKEN" http://localhost:3000/api/search | jq
 
 # Check datasources
-curl -s -u admin:admin http://localhost:3000/api/datasources | jq
+curl -s -H "Authorization: Bearer $GRAFANA_API_TOKEN" http://localhost:3000/api/datasources | jq
 ```
 
 ## Performance Monitoring Commands
@@ -271,32 +271,32 @@ docker network inspect clinical-trials-service_mlops-network
 ### Service Restart & Recovery
 ```bash
 # Restart specific service
-docker-compose restart clinical-gateway
+docker compose restart clinical-gateway
 
 # Restart with resource limits
-docker-compose --compatibility up -d clinical-gateway
+docker compose --compatibility up -d clinical-gateway
 
 # Force recreate service
-docker-compose up -d --force-recreate clinical-gateway
+docker compose up -d --force-recreate clinical-gateway
 
 # Scale services
-docker-compose up -d --scale spark-worker=2
+docker compose up -d --scale spark-worker=2
 ```
 
 ### Log Analysis
 ```bash
 # Search for errors in logs
-docker-compose logs | grep -i error
-docker-compose logs | grep -i exception
+docker compose logs | grep -i error
+docker compose logs | grep -i exception
 
 # Monitor real-time logs
-docker-compose logs -f
+docker compose logs -f
 
 # Check specific time range
-docker-compose logs --since "2024-01-01T00:00:00" --until "2024-01-01T23:59:59"
+docker compose logs --since "2024-01-01T00:00:00" --until "2024-01-01T23:59:59"
 
 # Export logs to file
-docker-compose logs > service_logs_$(date +%Y%m%d_%H%M%S).log
+docker compose logs > service_logs_$(date +%Y%m%d_%H%M%S).log
 ```
 
 ### Container Inspection
@@ -331,7 +331,7 @@ df -h | awk '$5 > 80'
 ### Service Health Alerts
 ```bash
 # Check service health status
-docker-compose ps | grep -v "Up (healthy)"
+docker compose ps | grep -v "Up (healthy)"
 
 # Monitor HTTP endpoints
 curl -s -o /dev/null -w "%{http_code}" http://localhost:8082/actuator/health
@@ -367,11 +367,11 @@ docker exec mlflow-server curl -s http://localhost:5000/api/2.0/mlflow/experimen
 
 ### Access Control
 ```bash
-# Check service authentication
-curl -s -u user:password http://localhost:8082/actuator/health
+# Gateway health (the gateway has no authentication; it is published on 127.0.0.1 only)
+curl -s http://localhost:8082/actuator/health
 
 # Monitor security events
-docker-compose logs | grep -i "authentication\|authorization\|security"
+docker compose logs | grep -i "authentication\|authorization\|security"
 ```
 
 ### Certificate & SSL
@@ -394,7 +394,7 @@ docker exec postgres-mlflow pg_dump -U postgres mlflow > mlflow_backup_$(date +%
 docker exec minio mc mirror myminio/ /backup/
 
 # Export configuration
-docker-compose config > docker-compose-backup-$(date +%Y%m%d).yml
+docker compose config > docker-compose-backup-$(date +%Y%m%d).yml
 ```
 
 ### Data Recovery
@@ -416,7 +416,7 @@ docker exec minio mc mirror /backup/ myminio/
 SERVICES=("clinical-gateway" "lab-processor" "spark-master" "postgres-mlflow" "redis")
 
 for service in "${SERVICES[@]}"; do
-    if docker-compose ps | grep -q "${service}.*Up"; then
+    if docker compose ps | grep -q "${service}.*Up"; then
         echo "[OK] ${service}: RUNNING"
     else
         echo "[FAIL] ${service}: DOWN"
@@ -455,12 +455,12 @@ done
 ### Service Recovery
 ```bash
 # Emergency restart all services
-docker-compose down && docker-compose --compatibility up -d
+docker compose down && docker compose --compatibility up -d
 
 # Reset specific service
-docker-compose stop clinical-gateway
-docker-compose rm -f clinical-gateway
-docker-compose --compatibility up -d clinical-gateway
+docker compose stop clinical-gateway
+docker compose rm -f clinical-gateway
+docker compose --compatibility up -d clinical-gateway
 
 # Clear problematic containers
 docker system prune -f
@@ -470,12 +470,9 @@ docker volume prune -f
 ### Data Recovery
 ```bash
 # Rebuild from source
-docker-compose down
-docker-compose build --no-cache
-docker-compose --compatibility up -d
-
-# Restore from backup
-./scripts/backup/restore-backup.sh
+docker compose down
+docker compose build --no-cache
+docker compose --compatibility up -d
 ```
 
 ## Best Practices

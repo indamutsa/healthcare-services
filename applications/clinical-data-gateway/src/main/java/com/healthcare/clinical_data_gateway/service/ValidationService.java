@@ -52,13 +52,14 @@ public class ValidationService {
                 log.debug("Validation successful for message {}", payload.getMessageId());
                 return true;
             } else {
-                log.warn("Validation failed for message {} - Errors: {}", 
-                        payload.getMessageId(), String.join(", ", validationErrors));
+                // Error texts can contain clinical values, so only the count is logged.
+                log.warn("Validation failed for message {} - {} error(s)",
+                        payload.getMessageId(), validationErrors.size());
                 return false;
             }
             
         } catch (Exception e) {
-            log.error("Validation error for message {}: {}", payload.getMessageId(), e.getMessage());
+            log.error("Validation error for message {}: {}", payload.getMessageId(), e.getClass().getSimpleName());
             return false;
         }
     }

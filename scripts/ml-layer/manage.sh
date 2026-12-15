@@ -106,45 +106,8 @@ start_ml_pipeline() {
 }
 
 stop_ml_pipeline() {
-    local remove_volumes=${1:-true}
-    local cascade=${2:-true}
-
-    print_header "Cascade Stop: Level 4 -> 3 -> 2 -> 1 -> 0"
     print_level_header 4 "Stopping"
-
-    if check_level_running 4; then
-        echo "Services to stop:"
-        for service in ${LEVEL_SERVICES[4]}; do
-            if check_service_running "$service"; then
-                echo -e "  - $service ${RED}[STOPPING]${NC}"
-            else
-                echo -e "  - $service ${YELLOW}[ALREADY STOPPED]${NC}"
-            fi
-        done
-        echo ""
-
-        log_info "Stopping ML pipeline services..."
-        docker_compose_down 4 "$remove_volumes"
-
-        if [ "$remove_volumes" = true ]; then
-            log_warning "Volumes removed - ML artifacts may be deleted"
-        fi
-
-        log_success "Level 4 stopped"
-    else
-        log_warning "Level 4 already stopped"
-    fi
-
-    # Then cascade to lower levels if requested
-    if [ "$cascade" = true ]; then
-        echo ""
-        stop_feature_engineering "$remove_volumes" "$cascade"
-        echo ""
-        log_success "Cascade stop complete (Levels 4 -> 0 stopped)"
-    else
-        echo ""
-        log_success "Level 4 stopped (no cascade)"
-    fi
+    docker_compose_down 4
 }
 
 rebuild_ml_pipeline() {
@@ -157,7 +120,7 @@ rebuild_ml_pipeline() {
     echo ""
 
     log_info "Step 1: Stopping services..."
-    stop_ml_pipeline false
+    stop_ml_pipeline
 
     log_info "Step 2: Building images..."
     docker_compose_build 4

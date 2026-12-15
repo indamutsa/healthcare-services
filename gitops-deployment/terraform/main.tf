@@ -1,57 +1,3 @@
-terraform {
-  required_version = ">= 1.5.0"
-  required_providers {
-    aws = {
-      source  = "hashicorp/aws"
-      version = "~> 5.0"
-    }
-    kubernetes = {
-      source  = "hashicorp/kubernetes"
-      version = "~> 2.20"
-    }
-    helm = {
-      source  = "hashicorp/helm"
-      version = "~> 2.10"
-    }
-    random = {
-      source  = "hashicorp/random"
-      version = "~> 3.4"
-    }
-  }
-  
-  backend "s3" {
-    bucket = "clinical-mlops-terraform-state"
-    key    = "infrastructure/terraform.tfstate"
-    region = "us-west-2"
-    encrypt = true
-    dynamodb_table = "clinical-mlops-terraform-locks"
-  }
-}
-
-provider "aws" {
-  region = var.aws_region
-  
-  default_tags {
-    tags = {
-      Environment = var.environment
-      Project     = "clinical-mlops"
-      ManagedBy   = "terraform"
-    }
-  }
-}
-
-provider "kubernetes" {
-  config_path = var.kubeconfig_path
-  config_context = var.kubeconfig_context
-}
-
-provider "helm" {
-  kubernetes {
-    config_path = var.kubeconfig_path
-    config_context = var.kubeconfig_context
-  }
-}
-
 # VPC Configuration
 resource "aws_vpc" "main" {
   cidr_block           = var.vpc_cidr
@@ -112,10 +58,22 @@ resource "aws_eks_cluster" "main" {
       aws_subnet.public[*].id,
       aws_subnet.private[*].id
     )
-    endpoint_public_access = true
     endpoint_private_access = true
-    
-    public_access_cidrs = var.public_access_cidrs
+    endpoint_public_access  = var.cluster_endpoint_public_access
+
+    # Only used when the public endpoint is enabled; must be an explicit list.
+    public_access_cidrs = var.cluster_endpoint_public_access ? var.public_access_cidrs : null
+  }
+
+  lifecycle {
+    precondition {
+      condition     = !var.cluster_endpoint_public_access || length(var.public_access_cidrs) > 0
+      error_message = "Set public_access_cidrs when cluster_endpoint_public_access is true."
+    }
+    precondition {
+      condition     = !contains(var.public_access_cidrs, "0.0.0.0/0")
+      error_message = "public_access_cidrs must not contain 0.0.0.0/0."
+    }
   }
 
   depends_on = [
@@ -231,13 +189,6 @@ resource "aws_security_group" "rds" {
     cidr_blocks = [var.vpc_cidr]
   }
 
-  egress {
-    from_port   = 0
-    to_port     = 0
-    protocol    = "-1"
-    cidr_blocks = ["0.0.0.0/0"]
-  }
-
   tags = {
     Name = "${var.project_name}-rds-sg"
   }
@@ -247,12 +198,14 @@ resource "aws_db_instance" "postgres" {
   identifier = "${var.project_name}-postgres"
   
   engine         = "postgres"
-  engine_version = "15.4"
+  engine_version = "15"
   instance_class = var.db_instance_class
   
   db_name  = var.db_name
   username = var.db_username
-  password = var.db_password
+
+  # RDS creates and rotates the master credential in AWS Secrets Manager.
+  manage_master_user_password = true
   
   allocated_storage     = var.allocated_storage
   max_allocated_storage = var.max_allocated_storage
@@ -266,7 +219,9 @@ resource "aws_db_instance" "postgres" {
   backup_window          = var.backup_window
   maintenance_window     = var.maintenance_window
   
-  skip_final_snapshot = var.skip_final_snapshot
+  publicly_accessible       = false
+  skip_final_snapshot       = var.skip_final_snapshot
+  final_snapshot_identifier = var.skip_final_snapshot ? null : "${var.project_name}-postgres-final"
   
   tags = {
     Name = "${var.project_name}-postgres"
@@ -283,13 +238,6 @@ resource "aws_security_group" "redis" {
     to_port     = 6379
     protocol    = "tcp"
     cidr_blocks = [var.vpc_cidr]
-  }
-
-  egress {
-    from_port   = 0
-    to_port     = 0
-    protocol    = "-1"
-    cidr_blocks = ["0.0.0.0/0"]
   }
 
   tags = {
@@ -348,7 +296,7 @@ resource "aws_s3_bucket_versioning" "ml_artifacts" {
   }
 }
 
-resource "aws_s3_bucket_encryption" "ml_artifacts" {
+resource "aws_s3_bucket_server_side_encryption_configuration" "ml_artifacts" {
   bucket = aws_s3_bucket.ml_artifacts.id
 
   server_side_encryption_configuration {
@@ -367,30 +315,4 @@ resource "aws_s3_bucket_public_access_block" "ml_artifacts" {
   block_public_policy     = true
   ignore_public_acls      = true
   restrict_public_buckets = true
-}
-
-# Outputs
-output "cluster_name" {
-  description = "EKS cluster name"
-  value       = aws_eks_cluster.main.name
-}
-
-output "cluster_endpoint" {
-  description = "EKS cluster endpoint"
-  value       = aws_eks_cluster.main.endpoint
-}
-
-output "db_instance_endpoint" {
-  description = "RDS PostgreSQL endpoint"
-  value       = aws_db_instance.postgres.endpoint
-}
-
-output "redis_endpoint" {
-  description = "ElastiCache Redis endpoint"
-  value       = aws_elasticache_replication_group.redis.primary_endpoint_address
-}
-
-output "s3_bucket_name" {
-  description = "S3 bucket name for ML artifacts"
-  value       = aws_s3_bucket.ml_artifacts.id
 }

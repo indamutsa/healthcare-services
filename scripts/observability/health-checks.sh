@@ -1,169 +1,160 @@
 #!/bin/bash
 #
 # Observability Health Checks for Clinical MLOps Platform
-# Provides detailed health monitoring for monitoring services
+# Provides detailed health monitoring for monitoring services.
+# Every check returns non-zero on failure and run_observability_health_checks
+# aggregates them, so the pipeline manager can fail the command.
 #
 # Note: Common utilities must be sourced before this script
 
 set -e
 
+PROMETHEUS_URL="http://127.0.0.1:9090"
+GRAFANA_URL="http://127.0.0.1:3000"
+OPENSEARCH_URL="https://127.0.0.1:9200"
+DASHBOARDS_URL="http://127.0.0.1:5601"
+DATA_PREPPER_URL="http://127.0.0.1:4900"
+OBSERVABILITY_CURL_TIMEOUT=5
+
+# Call OpenSearch with the admin password read from the running container, so the
+# secret never appears on a command line. The certificate is self-signed.
+opensearch_get() {
+    local path="$1"
+    local password
+    password=$(docker exec opensearch printenv OPENSEARCH_INITIAL_ADMIN_PASSWORD 2>/dev/null) || return 1
+    printf 'user = "admin:%s"\n' "$password" |
+        curl -fksS --max-time "$OBSERVABILITY_CURL_TIMEOUT" -K - "${OPENSEARCH_URL}${path}"
+}
+
 # Detailed Prometheus checks
 check_prometheus() {
-    local component="Prometheus"
-    local url="http://localhost:9090"
+    echo -e "${CYAN}Checking Prometheus...${NC}"
 
-    echo -e "${CYAN}Checking $component...${NC}"
-
-    # Basic connectivity
-    if ! curl -f "$url/-/healthy" >/dev/null 2>&1; then
-        echo "  ${RED}[FAIL]${NC} Health endpoint not responding"
+    if ! curl -fsS --max-time "$OBSERVABILITY_CURL_TIMEOUT" "$PROMETHEUS_URL/-/healthy" >/dev/null 2>&1; then
+        echo -e "  ${RED}[FAIL]${NC} Health endpoint not responding"
         return 1
     fi
 
-    # Check if serving metrics
-    if curl -s "$url/api/v1/label/__name__/values" | jq -r '.status' 2>/dev/null | grep -q "success"; then
-        echo "  ${GREEN}[OK]${NC} Metrics API accessible"
-    else
-        echo "  ${YELLOW}[WARN]${NC} Metrics API not responding properly"
-    fi
-
-    # Check targets
-    local target_count=$(curl -s "$url/api/v1/targets" 2>/dev/null | jq -r '.data.activeTargets | length' 2>/dev/null || echo "0")
-    echo "  ${GREEN}[OK]${NC} $target_count active targets"
-
+    local targets up_count total
+    targets=$(curl -fsS --max-time "$OBSERVABILITY_CURL_TIMEOUT" "$PROMETHEUS_URL/api/v1/targets" 2>/dev/null) || {
+        echo -e "  ${RED}[FAIL]${NC} Targets API not responding"
+        return 1
+    }
+    total=$(echo "$targets" | jq -r '.data.activeTargets | length' 2>/dev/null || echo 0)
+    up_count=$(echo "$targets" | jq -r '[.data.activeTargets[] | select(.health == "up")] | length' 2>/dev/null || echo 0)
+    echo -e "  ${GREEN}[OK]${NC} Healthy; $up_count of $total scrape targets up"
     return 0
 }
 
 # Detailed Grafana checks
 check_grafana() {
-    local component="Grafana"
-    local url="http://localhost:3000"
+    echo -e "${CYAN}Checking Grafana...${NC}"
 
-    echo -e "${CYAN}Checking $component...${NC}"
-
-    # Basic connectivity
-    if ! curl -f "$url/api/health" >/dev/null 2>&1; then
-        echo "  ${RED}[FAIL]${NC} Health endpoint not responding"
+    if ! curl -fsS --max-time "$OBSERVABILITY_CURL_TIMEOUT" "$GRAFANA_URL/api/health" >/dev/null 2>&1; then
+        echo -e "  ${RED}[FAIL]${NC} Health endpoint not responding"
         return 1
     fi
-
-    # Check if serving UI
-    if curl -s "$url" | grep -q "Grafana"; then
-        echo "  ${GREEN}[OK]${NC} UI serving correctly"
-    else
-        echo "  ${YELLOW}[WARN]${NC} UI not responding properly"
-    fi
-
-    # Check dashboards
-    local dashboard_count=$(curl -s "$url/api/search" 2>/dev/null | jq -r 'length' 2>/dev/null || echo "0")
-    echo "  ${GREEN}[OK]${NC} $dashboard_count dashboards configured"
-
+    echo -e "  ${GREEN}[OK]${NC} Health endpoint responding"
     return 0
 }
 
 # Detailed OpenSearch checks
 check_opensearch() {
-    local component="OpenSearch"
-    local url="http://localhost:9200"
+    echo -e "${CYAN}Checking OpenSearch...${NC}"
 
-    echo -e "${CYAN}Checking $component...${NC}"
-
-    # Basic connectivity
-    if ! curl -f "$url" >/dev/null 2>&1; then
-        echo "  ${RED}[FAIL]${NC} Not responding"
+    local health status
+    health=$(opensearch_get "/_cluster/health" 2>/dev/null) || {
+        echo -e "  ${RED}[FAIL]${NC} Not responding (is the opensearch container running?)"
+        return 1
+    }
+    status=$(echo "$health" | jq -r '.status' 2>/dev/null || echo unknown)
+    if [ "$status" = "red" ] || [ "$status" = "unknown" ]; then
+        echo -e "  ${RED}[FAIL]${NC} Cluster status: $status"
         return 1
     fi
-
-    # Check cluster health
-    local cluster_status=$(curl -s "$url/_cluster/health" 2>/dev/null | jq -r '.status' 2>/dev/null || echo "unknown")
-    echo "  ${GREEN}[OK]${NC} Cluster status: $cluster_status"
-
-    # Check indices
-    local index_count=$(curl -s "$url/_cat/indices" 2>/dev/null | wc -l 2>/dev/null || echo "0")
-    echo "  ${GREEN}[OK]${NC} $index_count indices"
-
+    echo -e "  ${GREEN}[OK]${NC} Cluster status: $status"
     return 0
 }
 
 # Detailed OpenSearch Dashboards checks
 check_opensearch_dashboards() {
-    local component="OpenSearch Dashboards"
-    local url="http://localhost:5601"
+    echo -e "${CYAN}Checking OpenSearch Dashboards...${NC}"
 
-    echo -e "${CYAN}Checking $component...${NC}"
-
-    # Basic connectivity
-    if ! curl -f "$url/api/status" >/dev/null 2>&1; then
-        echo "  ${RED}[FAIL]${NC} Status endpoint not responding"
+    if ! curl -fsS --max-time "$OBSERVABILITY_CURL_TIMEOUT" "$DASHBOARDS_URL/api/status" >/dev/null 2>&1; then
+        echo -e "  ${RED}[FAIL]${NC} Status endpoint not responding"
         return 1
     fi
-
-    # Check if serving UI
-    if curl -s "$url" | grep -q "OpenSearch"; then
-        echo "  ${GREEN}[OK]${NC} UI serving correctly"
-    else
-        echo "  ${YELLOW}[WARN]${NC} UI not responding properly"
-    fi
-
+    echo -e "  ${GREEN}[OK]${NC} Status endpoint responding"
     return 0
+}
+
+# Data Prepper serves its management API on 4900 (published on 127.0.0.1:4900).
+check_data_prepper() {
+    echo -e "${CYAN}Checking Data Prepper...${NC}"
+
+    if ! curl -fsS --max-time "$OBSERVABILITY_CURL_TIMEOUT" "$DATA_PREPPER_URL/list" >/dev/null 2>&1; then
+        echo -e "  ${RED}[FAIL]${NC} Management API not responding on port 4900"
+        return 1
+    fi
+    echo -e "  ${GREEN}[OK]${NC} Management API responding"
+    return 0
+}
+
+# Log shippers have no HTTP endpoint; check the containers are running.
+check_log_shippers() {
+    echo -e "${CYAN}Checking log shippers...${NC}"
+
+    local failed=0 service
+    for service in log-forwarder filebeat; do
+        if check_service_running "$service"; then
+            echo -e "  ${GREEN}[OK]${NC} $service running"
+        else
+            echo -e "  ${RED}[FAIL]${NC} $service not running"
+            failed=1
+        fi
+    done
+    return "$failed"
+}
+
+# Level 6 entry point used by pipeline-manager.sh --health
+run_observability_health_checks() {
+    local failed=0
+    local check
+    for check in check_prometheus check_grafana check_opensearch check_opensearch_dashboards check_data_prepper check_log_shippers; do
+        "$check" || failed=1
+    done
+
+    if [ "$failed" -ne 0 ]; then
+        log_error "Observability health checks failed"
+        return 1
+    fi
+    log_success "Observability health checks passed"
 }
 
 # Quick observability status for visualization
 quick_observability_status() {
     echo -e "${CYAN}Observability Services Status:${NC}"
-    
-    # Prometheus
-    if curl -s --max-time 2 "http://localhost:9090/-/healthy" >/dev/null 2>&1; then
-        local metrics_count=$(curl -s "http://localhost:9090/api/v1/label/__name__/values" 2>/dev/null | jq -r '.data | length' 2>/dev/null || echo "unknown")
-        echo -e "  ${GREEN}[OK]${NC} Prometheus: Healthy ($metrics_count metrics)"
-    else
-        echo -e "  ${RED}[FAIL]${NC} Prometheus: Unhealthy"
-    fi
-    
-    # Grafana
-    if curl -s --max-time 2 "http://localhost:3000/api/health" >/dev/null 2>&1; then
-        local dashboard_count=$(curl -s "http://localhost:3000/api/search" 2>/dev/null | jq -r 'length' 2>/dev/null || echo "unknown")
-        echo -e "  ${GREEN}[OK]${NC} Grafana: Healthy ($dashboard_count dashboards)"
-    else
-        echo -e "  ${RED}[FAIL]${NC} Grafana: Unhealthy"
-    fi
-    
-    # OpenSearch
-    if curl -s --max-time 2 "http://localhost:9200" >/dev/null 2>&1; then
-        local cluster_status=$(curl -s "http://localhost:9200/_cluster/health" 2>/dev/null | jq -r '.status' 2>/dev/null || echo "unknown")
-        echo -e "  ${GREEN}[OK]${NC} OpenSearch: Healthy ($cluster_status)"
-    else
-        echo -e "  ${RED}[FAIL]${NC} OpenSearch: Unhealthy"
-    fi
-    
-    # OpenSearch Dashboards
-    if curl -s --max-time 2 "http://localhost:5601/api/status" >/dev/null 2>&1; then
-        echo -e "  ${GREEN}[OK]${NC} OpenSearch Dashboards: Healthy"
-    else
-        echo -e "  ${RED}[FAIL]${NC} OpenSearch Dashboards: Unhealthy"
-    fi
-    
-    # Data Prepper
-    if curl -s --max-time 2 "http://localhost:4900/health" >/dev/null 2>&1; then
-        echo -e "  ${GREEN}[OK]${NC} Data Prepper: Healthy"
-    else
-        echo -e "  ${RED}[FAIL]${NC} Data Prepper: Unhealthy"
-    fi
-    
-    # Filebeat
-    if docker ps | grep -q filebeat; then
-        echo -e "  ${GREEN}[OK]${NC} Filebeat: Running"
-    else
-        echo -e "  ${RED}[FAIL]${NC} Filebeat: Not running"
-    fi
+
+    local label check
+    for label in "Prometheus:check_prometheus" "Grafana:check_grafana" "OpenSearch:check_opensearch" \
+        "OpenSearch Dashboards:check_opensearch_dashboards" "Data Prepper:check_data_prepper" \
+        "Log shippers:check_log_shippers"; do
+        check="${label##*:}"
+        if "$check" >/dev/null 2>&1; then
+            echo -e "  ${GREEN}[OK]${NC} ${label%%:*}"
+        else
+            echo -e "  ${RED}[FAIL]${NC} ${label%%:*}"
+        fi
+    done
 }
 
-# Show observability URLs
+# Show observability URLs (all bound to loopback)
 show_observability_urls() {
     echo -e "${CYAN}Observability URLs:${NC}"
-    echo -e "  - Prometheus:     http://localhost:9090"
-    echo -e "  - Grafana:        http://localhost:3000"
-    echo -e "  - OpenSearch:     http://localhost:9200"
-    echo -e "  - OpenSearch Dashboards: http://localhost:5601"
-    echo -e "  - Data Prepper:   http://localhost:4900"
+    echo -e "  - Prometheus:     $PROMETHEUS_URL"
+    echo -e "  - Grafana:        $GRAFANA_URL"
+    echo -e "  - OpenSearch:     $OPENSEARCH_URL (self-signed certificate)"
+    echo -e "  - OpenSearch Dashboards: $DASHBOARDS_URL"
+    echo -e "  - Data Prepper:   $DATA_PREPPER_URL"
+    echo -e "  Sign-in names and passwords are the values you set in .env."
 }

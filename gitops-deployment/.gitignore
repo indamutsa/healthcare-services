@@ -1,0 +1,4 @@
+# Local secret files written by scripts/generate-secrets.sh
+.secrets/
+*.env
+kubernetes-manifests/infrastructure/secrets-generated.yaml

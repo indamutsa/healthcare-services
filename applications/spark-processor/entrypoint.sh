@@ -20,17 +20,12 @@ while true; do
       --master spark://spark-master:7077 \
       --deploy-mode client \
       --packages org.apache.hadoop:hadoop-aws:3.3.4 \
+      --conf spark.jars.ivy=/tmp/.ivy2 \
       --conf spark.executor.memory=2g \
       --conf spark.executor.cores=2 \
-      --conf spark.hadoop.fs.s3a.endpoint=http://minio:9000 \
-      --conf spark.hadoop.fs.s3a.access.key=minioadmin \
-      --conf spark.hadoop.fs.s3a.secret.key=minioadmin \
-      --conf spark.hadoop.fs.s3a.path.style.access=true \
-      --conf spark.hadoop.fs.s3a.impl=org.apache.hadoop.fs.s3a.S3AFileSystem \
-      --conf spark.hadoop.fs.s3a.connection.ssl.enabled=false \
       /opt/spark/work-dir/jobs/bronze_to_silver_batch.py
   else
-    echo "Running custom Spark command: ${SPARK_CMD[*]}"
+    echo "Running custom Spark command"
     "${SPARK_CMD[@]}"
   fi
 

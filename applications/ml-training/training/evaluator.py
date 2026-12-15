@@ -5,14 +5,21 @@ Model evaluation.
 import numpy as np
 from typing import Tuple, Dict
 from utils.metrics import MetricsCalculator
+from .gates import precision_at_recall
 
 
 class ModelEvaluator:
     """Evaluate trained models."""
     
-    def __init__(self):
-        """Initialize evaluator."""
+    def __init__(self, target_recall: float = 0.80):
+        """
+        Initialize evaluator.
+
+        Args:
+            target_recall: Recall at which precision_at_target_recall is measured
+        """
         self.metrics_calc = MetricsCalculator()
+        self.target_recall = target_recall
     
     def evaluate(
         self, model, X_val, y_val, X_test, y_test
@@ -58,5 +65,11 @@ class ModelEvaluator:
         # Calculate metrics
         val_metrics = self.metrics_calc.calculate_all_metrics(y_val, y_val_pred)
         test_metrics = self.metrics_calc.calculate_all_metrics(y_test, y_test_pred)
+        val_metrics['precision_at_target_recall'] = precision_at_recall(
+            y_val, y_val_pred, self.target_recall
+        )
+        test_metrics['precision_at_target_recall'] = precision_at_recall(
+            y_test, y_test_pred, self.target_recall
+        )
         
         return val_metrics, test_metrics

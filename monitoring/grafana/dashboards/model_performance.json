@@ -91,13 +91,13 @@
       },
       "targets": [
         {
-          "expr": "model_accuracy",
+          "expr": "sum by (model) (rate(prediction_cache_hits_total[5m])) * 60",
           "interval": "",
-          "legendFormat": "{{model_name}} Accuracy",
+          "legendFormat": "{{model}} Cache hits/min",
           "refId": "A"
         }
       ],
-      "title": "Model Accuracy",
+      "title": "Prediction Cache Hits",
       "type": "timeseries"
     },
     {
@@ -150,13 +150,13 @@
       },
       "targets": [
         {
-          "expr": "model_prediction_latency_seconds",
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(prediction_duration_seconds_bucket[5m])))",
           "interval": "",
-          "legendFormat": "{{model_name}} Latency",
+          "legendFormat": "p95 latency",
           "refId": "A"
         }
       ],
-      "title": "Prediction Latency",
+      "title": "Prediction Latency (p95)",
       "type": "stat"
     },
     {
@@ -233,7 +233,7 @@
         {
           "expr": "rate(model_requests_total[5m]) * 60",
           "interval": "",
-          "legendFormat": "{{model_name}} Requests/min",
+          "legendFormat": "Requests/min",
           "refId": "A"
         }
       ],

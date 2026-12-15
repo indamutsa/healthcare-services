@@ -12,6 +12,20 @@ import redis
 from pyspark.sql import SparkSession
 
 
+S3_ENDPOINT = os.getenv("S3_ENDPOINT", "http://127.0.0.1:9000")
+REDIS_HOST = os.getenv("REDIS_HOST", "127.0.0.1")
+REDIS_PORT = int(os.getenv("REDIS_PORT", "6379"))
+
+
+def require_env(*names: str) -> str:
+    """Return the first non-empty environment variable among names, or exit with a clear message."""
+    for name in names:
+        value = os.getenv(name)
+        if value:
+            return value
+    sys.exit(f"Set {' or '.join(names)} in your environment (values come from .env).")
+
+
 ROOT_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 DATA_DIR = os.path.join(ROOT_DIR, "data")
 
@@ -24,9 +38,9 @@ def query_offline_store(process_date: str) -> None:
 
     spark = (
         SparkSession.builder.appName("QueryOfflineStore")
-        .config("spark.hadoop.fs.s3a.endpoint", "http://localhost:9000")
-        .config("spark.hadoop.fs.s3a.access.key", "minioadmin")
-        .config("spark.hadoop.fs.s3a.secret.key", "minioadmin")
+        .config("spark.hadoop.fs.s3a.endpoint", S3_ENDPOINT)
+        .config("spark.hadoop.fs.s3a.access.key", require_env("S3_ACCESS_KEY", "MINIO_ACCESS_KEY"))
+        .config("spark.hadoop.fs.s3a.secret.key", require_env("S3_SECRET_KEY", "MINIO_SECRET_KEY"))
         .config("spark.hadoop.fs.s3a.path.style.access", "true")
         .config("spark.hadoop.fs.s3a.impl", "org.apache.hadoop.fs.s3a.S3AFileSystem")
         .getOrCreate()
@@ -70,7 +84,12 @@ def query_online_store(patient_id: str | None) -> None:
     print("ONLINE FEATURE STORE (Redis)")
     print("=" * 60)
 
-    client = redis.Redis(host="localhost", port=6379, decode_responses=True)
+    client = redis.Redis(
+        host=REDIS_HOST,
+        port=REDIS_PORT,
+        password=require_env("REDIS_PASSWORD"),
+        decode_responses=True,
+    )
 
     try:
         client.ping()

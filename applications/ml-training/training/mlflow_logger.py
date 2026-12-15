@@ -6,12 +6,22 @@ import mlflow
 import mlflow.sklearn
 import mlflow.xgboost
 import mlflow.pytorch
-import xgboost as xgb
+import inspect
 import os
+import numpy as np
 import pandas as pd
 import tempfile
+from sklearn.pipeline import Pipeline
 from typing import Dict
+
+from clinical_artifact.probability import positive_class_probability, validate_schema
+from clinical_artifact.pyfunc_model import AdverseEventProbabilityModel
 from utils.metrics import MetricsCalculator
+
+ARTIFACT_PACKAGE_DIR = os.path.join(
+    os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "clinical_artifact"
+)
+PARITY_SAMPLE_ROWS = 50
 
 
 class MLflowLogger:
@@ -25,6 +35,18 @@ class MLflowLogger:
             config: Configuration dictionary
         """
         self.config = config
+        self._preprocessor = None
+        self._raw_sample = None
+
+    def bind_preprocessing(self, preprocessor, X_raw: pd.DataFrame):
+        """
+        Set the fitted preprocessing and raw (unscaled) rows used when logging models.
+
+        Every model is logged as preprocessing plus classifier, so a raw feature row
+        can be scored directly by the registered artifact.
+        """
+        self._preprocessor = preprocessor
+        self._raw_sample = X_raw.head(PARITY_SAMPLE_ROWS).copy()
     
     def setup_experiment(self):
         """Setup MLflow experiment."""
@@ -116,29 +138,6 @@ class MLflowLogger:
         # Log model
         self._log_model(model, model_type, X_val)
     
-    def log_xgboost_results(self, model, val_metrics, test_metrics, X_val, y_val):
-        """Log XGBoost-specific results."""
-        # Log metrics
-        for metric_name, value in val_metrics.items():
-            if isinstance(value, (int, float)):
-                mlflow.log_metric(f"val_{metric_name}", value)
-        
-        for metric_name, value in test_metrics.items():
-            if isinstance(value, (int, float)):
-                mlflow.log_metric(f"test_{metric_name}", value)
-        
-        # Log plots
-        y_val_pred = model.predict(xgb.DMatrix(X_val))
-        self._log_plots(y_val, y_val_pred, "XGBoost")
-        
-        # Log feature importance
-        self._log_xgboost_feature_importance(model)
-        
-        # Log model
-        from mlflow.models.signature import infer_signature
-        signature = infer_signature(X_val, y_val_pred)
-        mlflow.xgboost.log_model(model, "model", signature=signature, input_example=X_val[:5])
-    
     def log_pytorch_results(self, model, val_metrics, test_metrics, y_val, y_val_pred):
         """Log PyTorch-specific results."""
         # Log metrics
@@ -184,8 +183,9 @@ class MLflowLogger:
         """Log training summary."""
         # Create comparison table
         df_results = pd.DataFrame(results).T
-        df_results = df_results[['roc_auc', 'pr_auc', 'sensitivity', 'specificity', 'f1_score']]
-        df_results = df_results.round(4)
+        df_results = df_results[
+            ['roc_auc', 'pr_auc', 'precision_at_target_recall', 'sensitivity', 'specificity', 'f1_score']
+        ].astype(float).round(4)
         
         # Save and log
         os.makedirs('./artifacts', exist_ok=True)
@@ -198,39 +198,33 @@ class MLflowLogger:
         print(f"{'='*80}\n")
         print(df_results.to_string())
     
-    def register_model(self, model_name: str, val_auc: float) -> str:
-        """Register model to MLflow Model Registry."""
+    def register_model(self, model_name: str, run_id: str, val_metrics: Dict):
+        """
+        Register one specific run's model artifact in the MLflow Model Registry.
+
+        The run id is the exact winner's run, not a search by name. Any failure
+        propagates: a training run that cannot register its model has failed.
+
+        Returns:
+            The registered model version
+        """
         print(f"\n{'='*80}")
         print(f"Registering Best Model: {model_name}")
         print(f"{'='*80}")
-        
-        # Find run ID
-        experiment = mlflow.get_experiment_by_name(self.config['experiment']['name'])
-        runs = mlflow.search_runs(
-            experiment_ids=[experiment.experiment_id],
-            filter_string=f"tags.mlflow.runName = '{model_name}'",
-            order_by=["start_time DESC"],
-            max_results=1
+
+        registry_name = self.config['training']['model_registry_name']
+        model_version = mlflow.register_model(
+            model_uri=f"runs:/{run_id}/model",
+            name=registry_name,
+            tags={
+                "model_type": model_name,
+                "run_id": run_id,
+                "val_auc": str(val_metrics['roc_auc']),
+                "val_precision_at_target_recall": str(val_metrics['precision_at_target_recall']),
+            }
         )
-        
-        if len(runs) > 0:
-            run_id = runs.iloc[0].run_id
-            model_uri = f"runs:/{run_id}/model"
-            registry_name = self.config['training']['model_registry_name']
-            
-            try:
-                model_version = mlflow.register_model(
-                    model_uri=model_uri,
-                    name=registry_name,
-                    tags={"model_type": model_name, "val_auc": str(val_auc)}
-                )
-                print(f"[OK] Model registered: {registry_name} v{model_version.version}")
-                return run_id
-            except Exception as e:
-                print(f"[WARN] Registration failed: {e}")
-                return run_id
-        
-        return None
+        print(f"[OK] Model registered: {registry_name} v{model_version.version} (run {run_id})")
+        return model_version
     
     def _log_plots(self, y_true, y_pred, model_name):
         """Log evaluation plots."""
@@ -336,50 +330,6 @@ class MLflowLogger:
 
         print(f"  [OK] Logged feature importance (top: {top_features[-1]})")
 
-    def _log_xgboost_feature_importance(self, model):
-        """Log XGBoost importance."""
-        import matplotlib.pyplot as plt
-
-        # Get importance scores (gain)
-        importance_dict = model.get_score(importance_type='gain')
-
-        if not importance_dict:
-            print("  [WARN] No feature importance available")
-            return
-
-        # Convert to sorted lists
-        features = list(importance_dict.keys())
-        importance = list(importance_dict.values())
-
-        # Sort by importance
-        sorted_idx = sorted(range(len(importance)), key=lambda i: importance[i], reverse=True)
-        top_20_idx = sorted_idx[:20]
-
-        top_features = [features[i] for i in top_20_idx]
-        top_importance = [importance[i] for i in top_20_idx]
-
-        # Create plot
-        plt.figure(figsize=(10, 8))
-        plt.barh(top_features[::-1], top_importance[::-1], color='orange')
-        plt.xlabel('Gain')
-        plt.title('Top 20 Feature Importance (XGBoost - Gain)')
-        plt.tight_layout()
-        plt.savefig('feature_importance.png', dpi=150, bbox_inches='tight')
-        plt.close()
-
-        mlflow.log_artifact('feature_importance.png', 'feature_importance')
-
-        # Log as CSV
-        df_importance = pd.DataFrame({
-            'feature': features,
-            'importance': importance
-        }).sort_values('importance', ascending=False)
-
-        df_importance.to_csv('feature_importance.csv', index=False)
-        mlflow.log_artifact('feature_importance.csv', 'feature_importance')
-
-        print(f"  [OK] Logged feature importance (top: {top_features[0]})")
-    
     def log_ensemble_results(
         self, ensemble, individual_predictions, val_metrics, test_metrics, X_val, y_val
     ):
@@ -551,10 +501,44 @@ class MLflowLogger:
 
         print(f"  [OK] Logged {len(warnings)} data quality warnings")
 
+    @staticmethod
+    def _code_paths_argument() -> str:
+        """Name of the log_model argument that ships code (renamed between MLflow releases)."""
+        parameters = inspect.signature(mlflow.pyfunc.log_model).parameters
+        return "code_paths" if "code_paths" in parameters else "code_path"
+
     def _log_model(self, model, model_type, X_val):
-        """Log model to MLflow."""
+        """
+        Log preprocessing plus classifier as one pyfunc artifact.
+
+        The artifact validates the feature schema, applies the fitted imputer and
+        scaler, and returns the positive-class probability. After logging, the model
+        is reloaded from MLflow and must reproduce the in-memory output on the same
+        raw rows; any difference fails the run.
+        """
         from mlflow.models.signature import infer_signature
 
-        if model_type == 'sklearn':
-            signature = infer_signature(X_val, model.predict_proba(X_val))
-            mlflow.sklearn.log_model(model, "model", signature=signature, input_example=X_val[:5])
+        if model_type != 'sklearn':
+            raise ValueError(f"Only scikit-learn compatible models can be registered, got {model_type}")
+        if self._preprocessor is None or self._raw_sample is None:
+            raise RuntimeError("bind_preprocessing() must be called before logging a model")
+
+        feature_names = self._preprocessor.feature_names
+        pipeline = Pipeline([("preprocess", self._preprocessor.pipeline), ("model", model)])
+        sample = self._raw_sample
+        expected = positive_class_probability(pipeline, validate_schema(sample, feature_names))
+
+        mlflow.pyfunc.log_model(
+            "model",
+            python_model=AdverseEventProbabilityModel(pipeline, feature_names),
+            signature=infer_signature(sample, expected),
+            input_example=sample.head(5),
+            **{self._code_paths_argument(): [ARTIFACT_PACKAGE_DIR]},
+        )
+
+        run_id = mlflow.active_run().info.run_id
+        served = np.asarray(mlflow.pyfunc.load_model(f"runs:/{run_id}/model").predict(sample))
+        if served.shape != expected.shape or not np.allclose(served, expected, rtol=1e-6, atol=1e-9):
+            raise RuntimeError("Logged model output differs from the in-memory pipeline on the same rows")
+        mlflow.set_tag("serving_parity_checked", "true")
+        print(f"  [OK] Logged model; reloaded output matches on {len(sample)} raw rows")

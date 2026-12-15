@@ -1,5 +1,7 @@
 """
-Simple training script without MLflow registration.
+Simple local training script. It saves pickles under ./artifacts and never registers a model:
+the registered artifact must own its preprocessing, which only training/pipeline.py does.
+The estimators here are trained on preprocessed rows, so these pickles are not servable on their own.
 """
 
 import os
@@ -83,30 +85,6 @@ def main():
         pickle.dump(preprocessor, f)
     
     print("Models saved to ./artifacts/")
-    
-    # Also save to MLflow manually
-    try:
-        import mlflow
-        mlflow.set_tracking_uri('http://mlflow-server:5000')
-        mlflow.set_experiment('clinical_adverse_events')
-        
-        with mlflow.start_run(run_name=best_model_name):
-            mlflow.log_metric('val_auc', best_auc)
-            
-            if best_model_name == 'xgboost':
-                mlflow.xgboost.log_model(best_model, "model")
-            else:
-                mlflow.sklearn.log_model(best_model, "model")
-            
-            # Register the model
-            model_uri = f"runs:/{mlflow.active_run().info.run_id}/model"
-            model_version = mlflow.register_model(
-                model_uri=model_uri,
-                name="adverse-event-predictor"
-            )
-            print(f"Model registered: {model_version.name} v{model_version.version}")
-    except Exception as e:
-        print(f"MLflow registration failed: {e}")
 
 
 if __name__ == "__main__":

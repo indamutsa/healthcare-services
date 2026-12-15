@@ -35,16 +35,18 @@ validate_management_commands() {
     local stop=$2
     local restart=$3
     local clean=$4
+    local reset=$5
     local count=0
     
     [ "$start" = true ] && count=$((count + 1))
     [ "$stop" = true ] && count=$((count + 1))
     [ "$restart" = true ] && count=$((count + 1))
     [ "$clean" = true ] && count=$((count + 1))
+    [ "$reset" = true ] && count=$((count + 1))
     
     if [ $count -gt 1 ]; then
         log_error "Management commands are mutually exclusive"
-        log_error "Cannot use --start, --stop, --restart-rebuild, --clean together"
+        log_error "Cannot use --start, --stop, --restart-rebuild, --clean or --reset together"
         echo -e "${GREEN}Use only ONE management command per execution${NC}"
         return 1
     fi
@@ -148,7 +150,8 @@ show_conflict_error() {
     echo "  --start           - Start services"
     echo "  --stop            - Stop services"
     echo "  --restart-rebuild - Rebuild and restart"
-    echo "  --clean           - Clean all resources"
+    echo "  --clean           - Remove level containers"
+    echo "  --reset           - Reset the Compose project after confirmation"
     echo ""
     echo "You can only use ONE management command at a time"
     echo ""

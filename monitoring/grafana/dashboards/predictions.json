@@ -91,9 +91,9 @@
       },
       "targets": [
         {
-          "expr": "rate(model_predictions_total[5m]) * 60",
+          "expr": "sum by (model) (rate(predictions_total[5m])) * 60",
           "interval": "",
-          "legendFormat": "{{model_name}} Predictions/min",
+          "legendFormat": "{{model}} Predictions/min",
           "refId": "A"
         }
       ],
@@ -146,7 +146,7 @@
       },
       "targets": [
         {
-          "expr": "model_predictions_success_total",
+          "expr": "sum(predictions_total{status=\"success\"})",
           "interval": "",
           "legendFormat": "Successful Predictions",
           "refId": "A"

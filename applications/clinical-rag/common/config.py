@@ -70,6 +70,25 @@ class Settings(BaseSettings):
     rag_agent_user: str = Field(default="rag_agent")
     rag_agent_password: Optional[str] = Field(default=None)
 
+    # API authentication: bearer token required on /ask; no default
+    rag_api_token: Optional[str] = Field(default=None, repr=False)
+
+    # Data readiness (/ready) and model-visible evidence
+    ready_max_age_hours: float = Field(default=168.0, gt=0)
+    evidence_columns: tuple[str, ...] = Field(
+        default=(
+            "patient_id", "timestamp", "date", "processing_date", "processing_hour",
+            "trial_site", "trial_arm",
+            "test_name", "value", "unit", "reference_range",
+            "drug_name", "dosage", "route", "frequency",
+            "heart_rate", "blood_pressure_systolic", "blood_pressure_diastolic", "temperature", "spo2",
+            "source", "pulse_pressure", "mean_arterial_pressure",
+            "is_tachycardia", "is_bradycardia", "is_hypertensive", "is_hypotensive",
+            "is_febrile", "is_hypothermic", "is_hypoxic",
+            "event_timestamp", "event_type", "severity", "severity_numeric",
+        )
+    )
+
     # MCP transport and evaluation
     mcp_server_url: Optional[str] = Field(default=None)
     mcp_auth_token: Optional[str] = Field(default=None, repr=False)

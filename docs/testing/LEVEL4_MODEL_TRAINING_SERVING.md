@@ -2,7 +2,7 @@
 
 ## Train and register a model
 
-1. Populate the MinIO offline feature store with the [Level 3 procedure](LEVEL0-4_TEST_GUIDE.md#level-3-feature-engineering). Set the date range in [model_config.yaml](../../applications/ml-training/configs/model_config.yaml) to match the available partitions and check that the data contains both label classes.
+1. Populate the MinIO offline feature store with the [Level 3 procedure](LEVEL0-4_TEST_GUIDE.md#level-3-feature-engineering). Set `TRAIN_START_DATE` and `TRAIN_END_DATE` in `.env` to match the available partitions and check that the data contains both label classes.
 2. Start the [MLflow tracking service](../deployment/mlflow_setup.md). Run training from the repository root:
 
    ```bash

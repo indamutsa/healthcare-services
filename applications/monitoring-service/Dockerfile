@@ -9,4 +9,7 @@ COPY . .
 
 EXPOSE 8000
 
+RUN useradd -u 1001 -m -s /usr/sbin/nologin app
+USER app
+
 CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000"]

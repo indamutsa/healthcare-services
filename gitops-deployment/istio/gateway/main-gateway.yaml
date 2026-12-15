@@ -1,8 +1,10 @@
+# Example, not part of the Kustomize route. Apply with: kubectl apply -n <namespace> -f istio/
+# Requires Istio with the default ingress gateway and a TLS Secret named
+# clinical-mlops-tls in the ingress gateway namespace.
 apiVersion: networking.istio.io/v1beta1
 kind: Gateway
 metadata:
   name: clinical-mlops-gateway
-  namespace: clinical-mlops
 spec:
   selector:
     istio: ingressgateway
@@ -12,21 +14,18 @@ spec:
       name: http
       protocol: HTTP
     hosts:
-    - "clinical-mlops.local"
     - "api.clinical-mlops.local"
     - "mlflow.clinical-mlops.local"
-    - "grafana.clinical-mlops.local"
-    - "airflow.clinical-mlops.local"
+    tls:
+      httpsRedirect: true
   - port:
       number: 443
       name: https
       protocol: HTTPS
     tls:
       mode: SIMPLE
+      minProtocolVersion: TLSV1_2
       credentialName: clinical-mlops-tls
     hosts:
-    - "clinical-mlops.local"
     - "api.clinical-mlops.local"
     - "mlflow.clinical-mlops.local"
-    - "grafana.clinical-mlops.local"
-    - "airflow.clinical-mlops.local"

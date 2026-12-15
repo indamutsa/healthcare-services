@@ -44,9 +44,6 @@ async def evaluate(
         route = result["route"]
         sql = result["sql_result"]
         chunks = result["chunks"]
-        if route in {"sql", "both"}:
-            executed = sql is not None and sql["sql"] is not None and sql["error"] is None
-            tracing.score(trace_id, "sql_executed", int(executed), "BOOLEAN")
         if route in {"docs", "both"}:
             scores = [score for chunk in chunks if (score := chunk["score"]) is not None and isfinite(score)]
             if scores:

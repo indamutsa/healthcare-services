@@ -43,15 +43,15 @@ Level 0 (Infrastructure) shell modules and shared utilities used by `pipeline-ma
 Sources `init-minio.sh`, `init-postgres.sh`, `init-kafka.sh`, and `health-checks.sh`, and exports:
 
 - `start_infrastructure [force_recreate]` - Start Level 0 services via `docker_compose_up 0`
-- `stop_infrastructure [remove_volumes] [cascade]` - Stop Level 0 services (defaults to removing volumes)
+- `stop_infrastructure` - Stop Level 0 services; named volumes are never removed
 - `restart_infrastructure` - Stop without removing volumes, wait 5s, and start again
 - `rebuild_infrastructure` - Stop, rebuild images, and force-recreate containers
 - `show_infrastructure_status` - Print running/stopped state for each Level 0 service
-- `show_service_urls` - Print local URLs and default credentials for running Level 0 services
+- `show_service_urls` - Print local URLs for running Level 0 services (credentials are the values in `.env`)
 
 ### `scripts/infrastructure/init-minio.sh`
 
-Configures the `myminio` alias inside the `minio` container, creates the buckets listed in `MINIO_BUCKETS` (`clinical-mlops`, `mlflow-artifacts`, `dvc-storage`) with `download` anonymous policy, and initializes prefixes in `clinical-mlops` (`raw`, `processed`, `features/online`, `features/offline`, `models`, `artifacts`).
+Checks the `myminio` alias inside the `minio` container (defined from `MINIO_ACCESS_KEY` / `MINIO_SECRET_KEY` in `.env`), creates the buckets listed in `MINIO_BUCKETS` (`clinical-mlops`, `mlflow-artifacts`, `dvc-storage`) with anonymous access disabled, and initializes prefixes in `clinical-mlops` (`raw`, `processed`, `features/online`, `features/offline`, `models`, `artifacts`).
 
 Exported functions: `initialize_minio`, `check_minio_health`, `list_minio_buckets`, `show_bucket_contents`, `create_bucket`, `configure_minio_alias`, `check_bucket_exists`.
 
@@ -89,7 +89,7 @@ Exported functions: `run_infrastructure_health_checks`, `quick_infrastructure_st
 
 ### Via `pipeline-manager.sh`
 
-Management flags (`--start`, `--stop`, `--restart-rebuild`, `--clean`) are mutually exclusive; only one may be passed per invocation. Information flags (`-h`/`--health-check`, `-s`/`--summary`, `-v`/`--visualize`, `-l`/`--logs`) can be combined.
+Management flags (`--start`, `--stop`, `--restart-rebuild`, `--clean`, `--reset`) are mutually exclusive; only one may be passed per invocation. Information flags (`-h`/`--health-check`, `-s`/`--summary`, `-v`/`--visualize`, `-l`/`--logs`) can be combined.
 
 ```bash
 # Start Level 0 services
@@ -108,8 +108,11 @@ Management flags (`--start`, `--stop`, `--restart-rebuild`, `--clean`) are mutua
 # Stop Level 0 services
 ./pipeline-manager.sh --stop --level 0
 
-# Clean resources including volumes
+# Remove Level 0 containers (volumes are kept)
 ./pipeline-manager.sh --clean --level 0
+
+# Remove the whole Compose project and its named volumes (lists them and asks for confirmation)
+./pipeline-manager.sh --reset
 ```
 
 ### Calling Functions Directly

@@ -1,8 +1,9 @@
+# Example, not part of the Kustomize route. Apply with: kubectl apply -n <namespace> -f istio/
+# The host is not listed in gateway/main-gateway.yaml; add it there (with authentication in front) before use.
 apiVersion: networking.istio.io/v1beta1
 kind: VirtualService
 metadata:
   name: grafana
-  namespace: clinical-mlops
 spec:
   hosts:
   - "grafana.clinical-mlops.local"

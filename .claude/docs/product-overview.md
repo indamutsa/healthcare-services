@@ -19,9 +19,9 @@ Clinical trial events arrive through separate messaging routes. The platform tur
 | 2 | Implemented | Spark Silver Parquet. Streaming processes vitals and adverse events from Kafka. Batch processes labs and medications from Bronze. |
 | 3 | Implemented | Dated offline features in MinIO and current patient features in Redis. |
 | 4 | Implemented | On-demand training, MLflow run tracking and registration, and the FastAPI prediction service. |
-| 5 | Implemented | Airflow scheduler, webserver and DAG definitions. Several tasks return simulated results. |
+| 5 | Implemented | Airflow scheduler and webserver with one scheduled DAG, `feature_engineering_schedule`. Other DAGs in `orchestration/airflow/examples/` are simulated and not loaded. |
 | 6 | Implemented | Prometheus metrics, Grafana dashboards, container logs in OpenSearch and a monitoring API. |
-| 7 | Implemented | Kubernetes manifests, Argo CD applications, Kustomize overlays and rollout resources in `gitops-deployment/`. |
+| 7 | Implemented | Kustomize base and overlays and Argo CD applications in `gitops-deployment/`, rendered by CI and not applied to a cluster in this repository. Terraform, Istio and rollout resources are examples. |
 | 8 | Planned | Dedicated security testing. |
 | 9 | Implemented | Trial question answering over PostgreSQL and pgvector through `/ask` or MCP. |
 

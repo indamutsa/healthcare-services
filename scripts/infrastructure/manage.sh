@@ -62,36 +62,8 @@ start_infrastructure() {
 
 # Stop infrastructure services
 stop_infrastructure() {
-    local remove_volumes=${1:-true}  # Default to removing volumes
-    local cascade=${2:-true}  # Parameter for consistency (not used at level 0)
-
     print_level_header 0 "Stopping"
-
-    if ! check_level_running 0; then
-        log_warning "Infrastructure is already stopped"
-        return 0
-    fi
-
-    # List services to stop
-    echo "Services to stop:"
-    for service in ${LEVEL_SERVICES[0]}; do
-        if check_service_running "$service"; then
-            echo -e "  - $service ${RED}[STOPPING]${NC}"
-        else
-            echo -e "  - $service ${YELLOW}[ALREADY STOPPED]${NC}"
-        fi
-    done
-    echo ""
-
-    # Stop services
-    log_info "Stopping infrastructure services..."
-    docker_compose_down 0 "$remove_volumes"
-
-    if [ "$remove_volumes" = true ]; then
-        log_warning "Volumes removed - all data has been deleted"
-    fi
-
-    log_success "Infrastructure (Level 0) stopped successfully"
+    docker_compose_down 0
 }
 
 # Restart infrastructure services
@@ -99,7 +71,7 @@ restart_infrastructure() {
     print_level_header 0 "Restarting"
     
     log_info "Restarting infrastructure..."
-    stop_infrastructure false
+    stop_infrastructure
     sleep 5
     start_infrastructure false
     
@@ -118,7 +90,7 @@ rebuild_infrastructure() {
     
     # Stop services
     log_info "Step 1: Stopping services..."
-    stop_infrastructure false
+    stop_infrastructure
     
     # Build images
     log_info "Step 2: Building images..."
@@ -168,35 +140,32 @@ show_service_urls() {
     echo ""
 
     if check_service_running "minio"; then
-        echo -e "  ${GREEN}[OK]${NC} MinIO Console:      http://localhost:9001"
-        echo "    Username: minioadmin"
-        echo "    Password: minioadmin"
+        echo -e "  ${GREEN}[OK]${NC} MinIO Console:      http://127.0.0.1:9001"
+        echo "    Sign in with MINIO_ACCESS_KEY / MINIO_SECRET_KEY from .env"
         echo ""
     fi
 
     if check_service_running "kafka-ui"; then
-        echo -e "  ${GREEN}[OK]${NC} Kafka UI:           http://localhost:8090"
+        echo -e "  ${GREEN}[OK]${NC} Kafka UI:           http://127.0.0.1:8090"
         echo ""
     fi
 
     if check_service_running "redis-insight"; then
-        echo -e "  ${GREEN}[OK]${NC} Redis Insight:      http://localhost:5540"
+        echo -e "  ${GREEN}[OK]${NC} Redis Insight:      http://127.0.0.1:5540"
         echo ""
     fi
 
     if check_service_running "postgres-mlflow"; then
-        echo -e "  ${GREEN}[OK]${NC} PostgreSQL MLflow:  localhost:5432"
+        echo -e "  ${GREEN}[OK]${NC} PostgreSQL MLflow:  127.0.0.1:5432"
         echo "    Database: mlflow"
-        echo "    Username: mlflow"
-        echo "    Password: mlflow"
+        echo "    Username: mlflow (password: POSTGRES_MLFLOW_PASSWORD in .env)"
         echo ""
     fi
 
     if check_service_running "postgres-airflow"; then
-        echo -e "  ${GREEN}[OK]${NC} PostgreSQL Airflow: localhost:5433"
+        echo -e "  ${GREEN}[OK]${NC} PostgreSQL Airflow: 127.0.0.1:5433"
         echo "    Database: airflow"
-        echo "    Username: airflow"
-        echo "    Password: airflow"
+        echo "    Username: airflow (password: POSTGRES_AIRFLOW_PASSWORD in .env)"
         echo ""
     fi
 

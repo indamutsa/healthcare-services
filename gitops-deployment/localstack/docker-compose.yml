@@ -5,13 +5,12 @@ services:
     container_name: clinical-mlops-localstack
     image: localstack/localstack:latest
     ports:
-      - "4566:4566"            # LocalStack Gateway
-      - "4510-4559:4510-4559"  # External services port range
+      - "127.0.0.1:4566:4566"            # LocalStack Gateway (loopback only)
     environment:
-      - DEBUG=1
-      - LS_LOG=trace
+      - DEBUG=0
+      - LS_LOG=info
       # S3 is handled by MinIO - LocalStack provides other AWS services
-      - SERVICES=sqs,sns,lambda,dynamodb,secretsmanager,ssm,cloudwatch,logs,events,kinesis,stepfunctions,iam,sts,kms,ecr
+      - SERVICES=sqs,sns,dynamodb,secretsmanager,ssm,cloudwatch,logs,events,kinesis,stepfunctions,iam,sts,kms,ecr
       - LOCALSTACK_HOST=localstack
       - HOSTNAME=localhost
       - HOSTNAME_EXTERNAL=localstack
@@ -19,10 +18,8 @@ services:
       - DATA_DIR=/tmp/localstack/data
       - START_WEB=0
       - KINESIS_ERROR_PROBABILITY=0.0
-      - DOCKER_HOST=unix:///var/run/docker.sock
     volumes:
       - "./init-scripts:/docker-entrypoint-initaws.d"
-      - "/var/run/docker.sock:/var/run/docker.sock"
       - localstack_data:/tmp/localstack
     networks:
       - clinical-mlops-network
@@ -34,8 +31,9 @@ services:
     depends_on:
       - localstack
     environment:
-      - AWS_ACCESS_KEY_ID=test
-      - AWS_SECRET_ACCESS_KEY=test
+      # LocalStack accepts any non-empty identity; export both variables before `docker compose up`.
+      - AWS_ACCESS_KEY_ID=${AWS_ACCESS_KEY_ID:?export AWS_ACCESS_KEY_ID (any non-empty value)}
+      - AWS_SECRET_ACCESS_KEY=${AWS_SECRET_ACCESS_KEY:?export AWS_SECRET_ACCESS_KEY (any non-empty value)}
       - AWS_DEFAULT_REGION=us-west-2
       - AWS_ENDPOINT_URL=http://localstack:4566
     command: >

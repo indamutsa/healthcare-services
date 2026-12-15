@@ -25,7 +25,6 @@ import java.util.concurrent.TimeUnit;
 @RequestMapping("/api/clinical")
 @RequiredArgsConstructor
 @Slf4j
-@CrossOrigin(origins = "*") // For demo purposes - restrict in production
 public class ClinicalDataController {
     
     private final ClinicalDataService clinicalDataService;
@@ -48,9 +47,9 @@ public class ClinicalDataController {
                 .register(meterRegistry)
                 .increment();
         
-        log.info("Received clinical data - ID: {}, Type: {}, Patient: {}, Site: {}", 
-                payload.getMessageId(), payload.getDataType(), 
-                payload.getPatientId(), payload.getSiteId());
+        // Allowlisted fields only: no patient identifiers and no payload content in logs
+        log.info("Received clinical data - ID: {}, Type: {}, Site: {}", 
+                payload.getMessageId(), payload.getDataType(), payload.getSiteId());
         
         try {
             // Process the clinical data through service layer
@@ -79,10 +78,11 @@ public class ClinicalDataController {
                     .register(meterRegistry)
                     .increment();
             
+            // Exception class only: messages and stack traces can echo payload fragments
             log.error("Error processing clinical data - ID: {}, Error: {}", 
-                    payload.getMessageId(), e.getMessage(), e);
+                    payload.getMessageId(), e.getClass().getSimpleName());
             
-            Map<String, Object> errorResponse = createErrorResponse(payload, e.getMessage());
+            Map<String, Object> errorResponse = createErrorResponse(payload, "Failed to process clinical data");
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(errorResponse);
             
         } finally {
@@ -94,17 +94,23 @@ public class ClinicalDataController {
     }
     
     /**
-     * Health check endpoint specifically for clinical data processing
+     * Health check for clinical data processing.
+     * Returns 503 when the message broker cannot be reached within the configured timeout.
      */
     @GetMapping("/health")
     public ResponseEntity<Map<String, Object>> healthCheck() {
+        Map<String, Object> queueStatus = clinicalDataService.getQueueHealthStatus();
+        boolean healthy = ClinicalDataService.HEALTHY.equals(queueStatus.get("overall"));
+
         Map<String, Object> health = new HashMap<>();
-        health.put("status", "UP");
+        health.put("status", healthy ? "UP" : "DOWN");
         health.put("service", "clinical-data-gateway");
         health.put("timestamp", LocalDateTime.now());
-        health.put("queueStatus", clinicalDataService.getQueueHealthStatus());
+        health.put("queueStatus", queueStatus);
         
-        return ResponseEntity.ok(health);
+        return healthy
+                ? ResponseEntity.ok(health)
+                : ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(health);
     }
     
     /**
@@ -162,9 +168,9 @@ public class ClinicalDataController {
             
         } catch (Exception e) {
             log.error("Error validating clinical data - ID: {}, Error: {}", 
-                    payload.getMessageId(), e.getMessage());
+                    payload.getMessageId(), e.getClass().getSimpleName());
             
-            Map<String, Object> errorResponse = createErrorResponse(payload, e.getMessage());
+            Map<String, Object> errorResponse = createErrorResponse(payload, "Failed to validate clinical data");
             return ResponseEntity.badRequest().body(errorResponse);
         }
     }

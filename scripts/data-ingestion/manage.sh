@@ -88,53 +88,8 @@ start_data_ingestion() {
 
 # Stop data ingestion services (CASCADE STOP: stops Level 1 -> 0)
 stop_data_ingestion() {
-    local remove_volumes=${1:-true}
-    local cascade=${2:-true}
-
-    print_header "Cascade Stop: Level 1 -> 0"
-
-    echo -e "${YELLOW}This will stop levels: 1, 0${NC}"
-    echo ""
-
-    # Stop Level 1 first
     print_level_header 1 "Stopping"
-
-    if check_level_running 1; then
-        # List services to stop
-        echo "Services to stop:"
-        for service in ${LEVEL_SERVICES[1]}; do
-            if check_service_running "$service"; then
-                echo -e "  - $service ${RED}[STOPPING]${NC}"
-            else
-                echo -e "  - $service ${YELLOW}[ALREADY STOPPED]${NC}"
-            fi
-        done
-        echo ""
-
-        # Stop services
-        log_info "Stopping data ingestion services..."
-        docker_compose_down 1 "$remove_volumes"
-
-        if [ "$remove_volumes" = true ]; then
-            log_warning "Volumes removed - ingested data has been deleted"
-        fi
-
-        echo ""
-        log_success "Level 1 stopped"
-    else
-        log_warning "Level 1 is already stopped"
-    fi
-
-    # Then cascade to Level 0 if requested
-    if [ "$cascade" = true ]; then
-        echo ""
-        stop_infrastructure "$remove_volumes" "$cascade"
-        echo ""
-        log_success "Cascade stop complete (Levels 1 -> 0 stopped)"
-    else
-        echo ""
-        log_success "Level 1 stopped (no cascade)"
-    fi
+    docker_compose_down 1
 }
 
 # Restart data ingestion services
@@ -142,7 +97,7 @@ restart_data_ingestion() {
     print_level_header 1 "Restarting"
 
     log_info "Restarting data ingestion..."
-    stop_data_ingestion false
+    stop_data_ingestion
     sleep 5
     start_data_ingestion false
 
@@ -161,7 +116,7 @@ rebuild_data_ingestion() {
 
     # Stop services
     log_info "Step 1: Stopping services..."
-    stop_data_ingestion false
+    stop_data_ingestion
 
     # Build images
     log_info "Step 2: Building images..."
@@ -210,26 +165,25 @@ show_data_ingestion_urls() {
     echo "Access your data ingestion services:"
     echo ""
 
-    if check_service_running "clinical-data-gateway"; then
-        echo -e "  ${GREEN}[OK]${NC} Clinical Data Gateway:  http://localhost:8082"
+    if check_service_running "clinical-gateway"; then
+        echo -e "  ${GREEN}[OK]${NC} Clinical Data Gateway:  http://127.0.0.1:8082"
         echo "    POST /api/clinical/data"
         echo ""
     fi
 
-    if check_service_running "lab-results-processor"; then
-        echo -e "  ${GREEN}[OK]${NC} Lab Results Processor:  http://localhost:8083"
+    if check_service_running "lab-processor"; then
+        echo -e "  ${GREEN}[OK]${NC} Lab Results Processor:  http://127.0.0.1:8083"
         echo "    Health: /actuator/health"
         echo ""
     fi
 
     if check_service_running "clinical-mq"; then
-        echo -e "  ${GREEN}[OK]${NC} IBM MQ Console:         https://localhost:9443"
-        echo "    Username: admin"
-        echo "    Password: (check MQ_ADMIN_PASSWORD)"
+        echo -e "  ${GREEN}[OK]${NC} IBM MQ Console:         https://127.0.0.1:9443"
+        echo "    Username: admin (password: MQ_ADMIN_PASSWORD in .env)"
         echo ""
     fi
 
-    echo -e "${CYAN}Tip:${NC} Use Kafka UI (http://localhost:8090) to monitor message flow"
+    echo -e "${CYAN}Tip:${NC} Use Kafka UI (http://127.0.0.1:8090) to monitor message flow"
 }
 
 # Show data statistics
@@ -242,7 +196,6 @@ show_data_ingestion_stats() {
     fi
 
     # Configure MinIO alias
-    docker exec minio mc alias set myminio http://localhost:9000 minioadmin minioadmin >/dev/null 2>&1 || true
 
     echo "Bronze Layer (Raw Data):"
     local bronze_count=$(docker exec minio mc ls myminio/clinical-mlops/raw/ --recursive 2>/dev/null | wc -l || echo "0")

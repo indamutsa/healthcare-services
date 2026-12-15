@@ -3,14 +3,17 @@
 set -e
 
 # Configuration
-AWS_ACCESS_KEY_ID=test
-AWS_SECRET_ACCESS_KEY=test
+# LocalStack accepts any non-empty identity; export the standard AWS access
+# variables (any values) before running this script.
+: "${AWS_ACCESS_KEY_ID:?export AWS_ACCESS_KEY_ID (any non-empty value for LocalStack)}"
+: "${AWS_SECRET_ACCESS_KEY:?export AWS_SECRET_ACCESS_KEY (any non-empty value for LocalStack)}"
 AWS_DEFAULT_REGION=us-west-2
 AWS_ENDPOINT_URL=http://localhost:4566
 
+# Random value for each local secret; nothing is stored in source control.
+rand_hex() { head -c 16 /dev/urandom | od -An -tx1 | tr -d ' \n'; }
+
 # Export environment variables
-export AWS_ACCESS_KEY_ID
-export AWS_SECRET_ACCESS_KEY
 export AWS_DEFAULT_REGION
 export AWS_ENDPOINT_URL
 
@@ -54,9 +57,9 @@ aws sns subscribe --topic-arn arn:aws:sns:us-west-2:123456789012:model-updates -
 
 # Create Secrets Manager secrets
 echo "[INFO] Creating Secrets Manager secrets..."
-aws secretsmanager create-secret --name clinical-mlops-db-password --secret-string "postgres123" --endpoint-url=$AWS_ENDPOINT_URL || echo "Secret already exists"
-aws secretsmanager create-secret --name clinical-mlops-redis-password --secret-string "redis123" --endpoint-url=$AWS_ENDPOINT_URL || echo "Secret already exists"
-aws secretsmanager create-secret --name clinical-mlops-api-key --secret-string "clinical-mlops-api-key-$(date +%s)" --endpoint-url=$AWS_ENDPOINT_URL || echo "Secret already exists"
+aws secretsmanager create-secret --name clinical-mlops-db-password --secret-string "$(rand_hex)" --endpoint-url=$AWS_ENDPOINT_URL || echo "Secret already exists"
+aws secretsmanager create-secret --name clinical-mlops-redis-password --secret-string "$(rand_hex)" --endpoint-url=$AWS_ENDPOINT_URL || echo "Secret already exists"
+aws secretsmanager create-secret --name clinical-mlops-api-key --secret-string "$(rand_hex)" --endpoint-url=$AWS_ENDPOINT_URL || echo "Secret already exists"
 
 # Create IAM roles and policies (simulated)
 echo "[INFO] Creating IAM roles..."

@@ -17,10 +17,11 @@ terraform {
   }
 }
 
-# Configure AWS provider for LocalStack
+# Configure AWS provider for LocalStack.
+# LocalStack accepts any non-empty identity. Export the standard AWS access
+# variables with any non-empty values before running terraform; no keys are
+# stored in this file.
 provider "aws" {
-  access_key                  = "test"
-  secret_key                  = "test"
   region                      = "us-west-2"
   s3_force_path_style         = true
   skip_credentials_validation = true
@@ -161,7 +162,7 @@ resource "aws_secretsmanager_secret" "db_password" {
 
 resource "aws_secretsmanager_secret_version" "db_password" {
   secret_id = aws_secretsmanager_secret.db_password.id
-  secret_string = "postgres123"
+  secret_string = random_password.db_password.result
 }
 
 resource "aws_secretsmanager_secret" "redis_password" {
@@ -175,7 +176,7 @@ resource "aws_secretsmanager_secret" "redis_password" {
 
 resource "aws_secretsmanager_secret_version" "redis_password" {
   secret_id = aws_secretsmanager_secret.redis_password.id
-  secret_string = "redis123"
+  secret_string = random_password.redis_password.result
 }
 
 resource "aws_secretsmanager_secret" "api_key" {
@@ -240,12 +241,21 @@ resource "aws_iam_role_policy" "service_policy" {
 # Local resource for initialization script
 resource "local_file" "init_script" {
   content = templatefile("${path.module}/../init-scripts/setup-services.sh", {
-    aws_access_key_id = "test"
-    aws_secret_access_key = "test"
     aws_default_region = "us-west-2"
     aws_endpoint_url = "http://localhost:4566"
   })
   filename = "${path.module}/init-generated.sh"
+}
+
+# Random values for the local secrets; nothing is stored in source control.
+resource "random_password" "db_password" {
+  length  = 24
+  special = false
+}
+
+resource "random_password" "redis_password" {
+  length  = 24
+  special = false
 }
 
 # Random string for API key generation

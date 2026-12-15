@@ -1,55 +1,60 @@
-#!/bin/bash
+#!/usr/bin/env bash
+# Deploy the canonical model-serving stack to a local kind cluster.
+#
+# Renders kubernetes-manifests/overlays/development with Kustomize. Spark,
+# Airflow, Helm and rollout files under examples/ are not deployed by this script.
+#
+# Prerequisites: a kind cluster (kind-cluster/setup-kind.sh) and the four Secrets
+# described in README.md, created in the target namespace.
 
-# Deploy all application layers to Kubernetes
-set -e
+set -euo pipefail
 
-echo "[INFO] Deploying Clinical Trials MLOps Platform - All Layers"
-echo "======================================================"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+GITOPS_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
+REPO_ROOT="$(cd "${GITOPS_DIR}/.." && pwd)"
 
-# Create namespace if it doesn't exist
-echo "[INFO] Creating clinical-mlops namespace..."
-kubectl create namespace clinical-mlops --dry-run=client -o yaml | kubectl apply -f -
+CLUSTER_NAME="clinical-mlops"
+EXPECTED_CONTEXT="kind-${CLUSTER_NAME}"
+NAMESPACE="clinical-mlops-dev"
+OVERLAY="${GITOPS_DIR}/kubernetes-manifests/overlays/development"
+REQUIRED_SECRETS=(minio-credentials postgres-mlflow-credentials redis-credentials model-serving-credentials)
+SKIP_IMAGE_BUILD="${SKIP_IMAGE_BUILD:-false}"
 
-# Deploy infrastructure layer (Level 0)
-echo "[INFO] Deploying Infrastructure Layer (Level 0)..."
-kubectl apply -f kubernetes-manifests/infrastructure/ -n clinical-mlops
+current_context="$(kubectl config current-context)"
+if [[ "${current_context}" != "${EXPECTED_CONTEXT}" ]]; then
+  echo "[FAIL] kubectl context is '${current_context}', expected '${EXPECTED_CONTEXT}'." >&2
+  exit 1
+fi
 
-# Wait for infrastructure to be ready
-echo "[INFO] Waiting for infrastructure services to be ready..."
-kubectl wait --for=condition=ready pod -l tier=infrastructure -n clinical-mlops --timeout=300s
+if [[ "${SKIP_IMAGE_BUILD}" != "true" ]]; then
+  echo "[INFO] Building local images and loading them into kind..."
+  docker build -t healthcare-model-serving:local "${REPO_ROOT}/applications/model-serving"
+  docker build -t healthcare-mlflow:local -f "${GITOPS_DIR}/kubernetes-manifests/ml-pipeline/Dockerfile.mlflow" "${GITOPS_DIR}/kubernetes-manifests/ml-pipeline"
+  kind load docker-image --name "${CLUSTER_NAME}" healthcare-model-serving:local healthcare-mlflow:local
+fi
 
-# Deploy data ingestion layer (Level 1)
-echo "[INFO] Deploying Data Ingestion Layer (Level 1)..."
-kubectl apply -f kubernetes-manifests/data-ingestion/ -n clinical-mlops
+echo "[INFO] Creating namespace ${NAMESPACE}..."
+kubectl apply -f "${OVERLAY}/namespace.yaml"
 
-# Deploy data processing layer (Level 2)
-echo "[INFO] Deploying Data Processing Layer (Level 2)..."
-kubectl apply -f kubernetes-manifests/data-processing/ -n clinical-mlops
+missing=()
+for name in "${REQUIRED_SECRETS[@]}"; do
+  if ! kubectl -n "${NAMESPACE}" get secret "${name}" > /dev/null 2>&1; then
+    missing+=("${name}")
+  fi
+done
+if (( ${#missing[@]} > 0 )); then
+  echo "[FAIL] Missing Secrets in ${NAMESPACE}: ${missing[*]}" >&2
+  echo "       Run scripts/generate-secrets.sh, then create them as shown in README.md." >&2
+  exit 1
+fi
 
-# Deploy feature engineering layer (Level 3)
-echo "[INFO] Deploying Feature Engineering Layer (Level 3)..."
-kubectl apply -f kubernetes-manifests/feature-engineering/ -n clinical-mlops
+echo "[INFO] Applying ${OVERLAY}..."
+kubectl apply -k "${OVERLAY}"
 
-# Deploy ML pipeline layer (Level 4)
-echo "[INFO] Deploying ML Pipeline Layer (Level 4)..."
-kubectl apply -f kubernetes-manifests/ml-pipeline/ -n clinical-mlops
+for deployment in postgres-mlflow redis minio mlflow model-serving; do
+  kubectl -n "${NAMESPACE}" rollout status "deployment/${deployment}" --timeout=300s
+done
 
-# Deploy orchestration layer (Level 5)
-echo "[INFO] Deploying Orchestration Layer (Level 5)..."
-kubectl apply -f kubernetes-manifests/orchestration/ -n clinical-mlops
-
-# Deploy observability layer (Level 6)
-echo "[INFO] Deploying Observability Layer (Level 6)..."
-kubectl apply -f kubernetes-manifests/observability/ -n clinical-mlops
-
-echo "[OK] All layers deployed."
-echo ""
-echo "[INFO] Checking deployment status..."
-kubectl get pods -n clinical-mlops --sort-by=.metadata.creationTimestamp
-
-echo ""
-echo "Services available:"
-echo "  - Clinical Gateway: kubectl port-forward svc/clinical-data-gateway 8080:80 -n clinical-mlops"
-echo "  - MLflow: kubectl port-forward svc/mlflow 5000:5000 -n clinical-mlops"
-echo "  - Airflow: kubectl port-forward svc/airflow-webserver 8081:8080 -n clinical-mlops"
-echo "  - Model Serving: kubectl port-forward svc/model-serving 8000:80 -n clinical-mlops"
+echo "[OK] Deployed. Reach the services with port-forward, for example:"
+echo "  kubectl -n ${NAMESPACE} port-forward svc/model-serving 8000:8000"
+echo "  kubectl -n ${NAMESPACE} port-forward svc/mlflow 5000:5000"

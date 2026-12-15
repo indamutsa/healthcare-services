@@ -2,9 +2,10 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: postgres-mlflow
-  namespace: clinical-mlops
 spec:
   replicas: 1
+  strategy:
+    type: Recreate
   selector:
     matchLabels:
       app: postgres-mlflow
@@ -13,8 +14,16 @@ spec:
       labels:
         app: postgres-mlflow
     spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 70
+        runAsGroup: 70
+        fsGroup: 70
+        seccompProfile:
+          type: RuntimeDefault
       containers:
-      - name: postgres-mlflow
+      - name: postgres
         image: postgres:15-alpine
         env:
         - name: POSTGRES_USER
@@ -32,50 +41,61 @@ spec:
             secretKeyRef:
               name: postgres-mlflow-credentials
               key: database
+        - name: PGDATA
+          value: /var/lib/postgresql/data/pgdata
         ports:
-        - containerPort: 5432
+        - name: postgres
+          containerPort: 5432
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop: ["ALL"]
+        resources:
+          requests:
+            cpu: 100m
+            memory: 256Mi
+          limits:
+            cpu: "1"
+            memory: 1Gi
         volumeMounts:
-        - name: postgres-data
+        - name: data
           mountPath: /var/lib/postgresql/data
-        livenessProbe:
-          exec:
-            command:
-            - pg_isready
-            - -U
-            - mlflow
-          initialDelaySeconds: 30
-          periodSeconds: 10
+        - name: runtime
+          mountPath: /var/run/postgresql
+        - name: temp
+          mountPath: /tmp
         readinessProbe:
           exec:
-            command:
-            - pg_isready
-            - -U
-            - mlflow
-          initialDelaySeconds: 5
+            command: ["/bin/sh", "-ec", 'pg_isready -h 127.0.0.1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"']
           periodSeconds: 5
       volumes:
-      - name: postgres-data
+      - name: data
         persistentVolumeClaim:
           claimName: postgres-mlflow-pvc
+      - name: runtime
+        emptyDir: {}
+      - name: temp
+        emptyDir: {}
 ---
 apiVersion: v1
 kind: Service
 metadata:
   name: postgres-mlflow
-  namespace: clinical-mlops
 spec:
   selector:
     app: postgres-mlflow
   ports:
-  - port: 5432
-    targetPort: 5432
+  - name: postgres
+    port: 5432
+    targetPort: postgres
 ---
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
   name: postgres-mlflow-pvc
-  namespace: clinical-mlops
 spec:
+  storageClassName: standard
   accessModes:
   - ReadWriteOnce
   resources:

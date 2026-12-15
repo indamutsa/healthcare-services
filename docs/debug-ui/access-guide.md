@@ -4,7 +4,7 @@ The [local endpoint table](../../README.md#local-endpoints) lists service URLs. 
 
 1. Start Level 1 with `./pipeline-manager.sh --start --level 1`.
 2. Open Kafka UI at http://localhost:8090. Check that the four [clinical topics](../deployment/kafka.md) exist. Inspect records and the `clinical-consumer-group` offsets.
-3. Open MinIO Console at http://localhost:9001. Use the MinIO configuration for the stack to sign in. Browse `clinical-mlops/raw/patient_vitals/` and open the current UTC date and hour partition.
+3. Open MinIO Console at http://localhost:9001. Sign in with `MINIO_ACCESS_KEY` and `MINIO_SECRET_KEY` from your `.env` file. Browse `clinical-mlops/raw/patient_vitals/` and open the current UTC date and hour partition.
 4. If there are Kafka records but no batch objects, check the consumer logs. Batches flush by count or elapsed time.
 
 ```bash

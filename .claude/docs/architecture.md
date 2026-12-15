@@ -54,6 +54,8 @@ Level 7 deploys through its own manifests and does not require the local Compose
 
 ## Published Compose ports
 
+Every host port is published on `127.0.0.1` only.
+
 | Level | Service | Host port to container port |
 | --- | --- | --- |
 | 0 | MinIO API / console | 9000 / 9001 |

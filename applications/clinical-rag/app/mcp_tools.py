@@ -5,6 +5,7 @@ from sqlalchemy import Engine, inspect
 from sqlalchemy.exc import SQLAlchemyError
 from typing_extensions import TypedDict
 
+from app.evidence import restricted_columns
 from app.prompts import Turn
 from app.retriever import Chunk, ClinicalRetriever, SourceType
 from app.sql_guard import UnsafeSQLError, validate
@@ -55,6 +56,12 @@ def list_trial_tables(settings: Settings, engine: Engine) -> list[TrialTable]:
     try:
         database = _trial_database(settings, engine)
         inspector = inspect(engine)
+        tables = sorted(_trial_tables(settings, database))
+        columns = {table: inspector.get_columns(table, schema=schema) for table in tables}
+        hidden = restricted_columns(
+            {table: [column["name"] for column in cols] for table, cols in columns.items()},
+            settings.evidence_columns,
+        )
         return [
             {
                 "schema": schema,
@@ -62,10 +69,11 @@ def list_trial_tables(settings: Settings, engine: Engine) -> list[TrialTable]:
                 "comment": inspector.get_table_comment(table, schema=schema).get("text"),
                 "columns": [
                     {"name": column["name"], "type": str(column["type"]), "comment": column.get("comment")}
-                    for column in inspector.get_columns(table, schema=schema)
+                    for column in columns[table]
+                    if column["name"].lower() not in hidden
                 ],
             }
-            for table in sorted(_trial_tables(settings, database))
+            for table in tables
         ]
     except SQLAlchemyError as exc:
         raise ClinicalToolError("The trial schema could not be read.") from exc
@@ -74,8 +82,18 @@ def list_trial_tables(settings: Settings, engine: Engine) -> list[TrialTable]:
 def run_trial_sql(sql: str, settings: Settings, engine: Engine) -> TrialSQLResult:
     try:
         database = _trial_database(settings, engine)
+        tables = _trial_tables(settings, database)
+        inspector = inspect(engine)
+        hidden = restricted_columns(
+            {
+                table: [column["name"] for column in inspector.get_columns(table, schema=settings.trial_schema)]
+                for table in tables
+            },
+            settings.evidence_columns,
+        )
         statement = validate(
-            sql, settings.trial_schema, settings.sql_row_limit, allowed_tables=_trial_tables(settings, database),
+            sql, settings.trial_schema, settings.sql_row_limit,
+            allowed_tables=tables, restricted_columns=hidden,
         )
         columns, rows = database.select(statement)
         return {"sql": statement, "columns": columns, "rows": rows}

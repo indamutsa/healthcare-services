@@ -32,12 +32,13 @@ COPY dags/ /opt/airflow/dags/
 # Create necessary directories
 RUN mkdir -p /opt/airflow/dags /opt/airflow/logs /opt/airflow/plugins
 
-# Set environment variables
+# Set environment variables. The metadata database URL, Fernet key, and webserver secret key
+# are supplied at run time (AIRFLOW__DATABASE__SQL_ALCHEMY_CONN, AIRFLOW__CORE__FERNET_KEY,
+# AIRFLOW__WEBSERVER__SECRET_KEY) and are not part of the image.
 ENV AIRFLOW__CORE__LOAD_EXAMPLES=False
 ENV AIRFLOW__CORE__EXECUTOR=LocalExecutor
-ENV AIRFLOW__DATABASE__SQL_ALCHEMY_CONN=postgresql+psycopg2://airflow:airflow@postgres-airflow:5432/airflow
 ENV AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION=True
-ENV AIRFLOW__WEBSERVER__EXPOSE_CONFIG=True
+ENV AIRFLOW__WEBSERVER__EXPOSE_CONFIG=False
 
 # Health check
 HEALTHCHECK --interval=30s --timeout=10s --start-period=60s --retries=3 \

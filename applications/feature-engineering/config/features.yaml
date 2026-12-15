@@ -9,6 +9,11 @@ label:
   prediction_window_hours: 24
   positive_class_name: "adverse_event"
 
+# Earlier Silver days loaded so lab and medication recency can look back across midnight.
+point_in_time:
+  lab_lookback_days: 7
+  medication_lookback_days: 7
+
 feature_groups:
   
   temporal_vitals:
@@ -96,7 +101,7 @@ feature_groups:
 
 output:
   offline_store:
-    path: "s3a://clinical-mlops/features/offline/"
+    path: "s3a://${S3_BUCKET}/features/offline/"  # S3_BUCKET is read from the environment
     format: "parquet"
     partition_by: "date"
     compression: "snappy"

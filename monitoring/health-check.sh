@@ -273,9 +273,9 @@ main() {
         exit 1
     fi
     
-    # Check if docker-compose is available
-    if ! command -v docker-compose > /dev/null 2>&1; then
-        print_status "ERROR" "docker-compose is not available"
+    # Check if the docker compose plugin is available
+    if ! docker compose version > /dev/null 2>&1; then
+        print_status "ERROR" "docker compose is not available"
         exit 1
     fi
     

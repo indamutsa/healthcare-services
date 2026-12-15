@@ -4,7 +4,7 @@
 # Uses modular scripts for clean, maintainable operations
 #
 
-set -e
+set -eo pipefail
 
 # Get script directory
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -38,6 +38,7 @@ source "${SCRIPT_DIR}/scripts/ai-assistant/health-checks.sh"
 LEVEL_SERVICES[9]="clinical-db clickhouse langfuse-worker langfuse-web litellm clinical-rag-mcp clinical-rag"
 LEVEL_SERVICE_NAMES[9]="${LEVEL_SERVICES[9]}"
 LEVEL_PROFILES[9]="rag"
+LEVEL_SETUP_SERVICES[9]="clinical-rag-ingest"
 LEVEL_NAMES[9]="AI Assistant"
 LEVEL_DEPENDENCIES[9]="0"
 
@@ -80,9 +81,10 @@ ${GREEN}Usage:${NC}
 
 ${GREEN}Management Commands (Mutually Exclusive):${NC}
   --start               Start level services
-  --stop                Stop services and remove volumes (data loss)
+  --stop                Stop the selected level and preserve its data
   --restart-rebuild     Rebuild and restart services
-  --clean               Full cleanup with cascading to dependencies (interactive confirmation)
+  --clean               Stop and remove the selected level containers
+  --reset               Remove Compose project containers and listed volumes after confirmation
 
 ${GREEN}Level Selection:${NC}
   --level <N>           Target level (0-${ACTIVE_MAX_LEVEL}, 9)
@@ -133,7 +135,7 @@ ${GREEN}Level-Specific Commands:${NC}
   Level 2 - Data Processing
     $0 --start --level 2             Launch Spark batch + streaming jobs (auto-starts 0-1)
     $0 -vhs --level 2                Visualize, run health checks, and summary
-    $0 --stop --level 2              Cascade stop for processing + lower levels
+    $0 --stop --level 2              Stop processing services
     $0 --debug-level 4 --level 2     Run data flow analysis debug
 
   Level 3 - Feature Engineering
@@ -146,13 +148,13 @@ ${GREEN}Level-Specific Commands:${NC}
   Level 4 - ML Pipeline
     $0 --start --level 4             Start MLflow + model serving (auto-starts 0-3)
     $0 --run-training --level 4      Launch a one-off training job via docker compose run
-    $0 --stop --level 4              Cascade stop for ML pipeline and dependencies
+    $0 --stop --level 4              Stop ML pipeline services
     $0 --debug-level 1 --level 4     Run service health debug
 
   Level 5 - Orchestration (Airflow)
     $0 --start --level 5             Start Airflow webserver + scheduler (auto-starts 0-4)
     $0 -vh --level 5                 Visualize and run health checks for Airflow
-    $0 --stop --level 5              Cascade stop for Airflow and dependencies
+    $0 --stop --level 5              Stop Airflow services
     $0 --debug-level 0 --level 5     Run basic system status debug
 
   Level 9 - AI Assistant
@@ -162,9 +164,9 @@ ${GREEN}Level-Specific Commands:${NC}
 
 ${YELLOW}Command Rules:${NC}
   - Only ONE management command per execution
-  - Information commands can be combined with management commands (except --clean)
+  - Information commands can be combined with management commands (except --clean and --reset)
   - Example: --start -vhs [OK]  |  --start --stop [FAIL]
-  - Note: --clean skips information commands (cleanup is final operation)
+  - --reset applies to the whole Compose project
 
 ${CYAN}Available Levels:${NC}
   Level 0: MinIO, PostgreSQL, Redis, Kafka, Zookeeper
@@ -175,7 +177,7 @@ ${CYAN}Available Levels:${NC}
   Level 5: Airflow
   Level 6: Prometheus, Grafana, OpenSearch
   Level 7: ArgoCD, Github Actions, Istio Mesh, Kubernetes, Argo rollouts, DAST, SAST (blue and green deployments)
-  LEVEL 8: Penetration testing - metasploit and other tools... we leave in vulnerabilities to help us testing
+  Level 8: Reserved
   Level 9: Clinical RAG, pgvector, ClickHouse, Langfuse
 
 ${YELLOW}Note:${NC} Starting a level automatically starts its dependencies
@@ -191,6 +193,7 @@ parse_arguments() {
     local has_stop=false
     local has_restart=false
     local has_clean=false
+    local has_reset=false
     
     while [[ $# -gt 0 ]]; do
         case $1 in
@@ -212,6 +215,11 @@ parse_arguments() {
             --clean)
                 has_clean=true
                 ACTION="clean"
+                shift
+                ;;
+            --reset)
+                has_reset=true
+                ACTION="reset"
                 shift
                 ;;
             -h|--health-check)
@@ -369,13 +377,13 @@ parse_arguments() {
     done
     
     # Validate mutual exclusivity
-    if ! validate_management_commands "$has_start" "$has_stop" "$has_restart" "$has_clean"; then
+    if ! validate_management_commands "$has_start" "$has_stop" "$has_restart" "$has_clean" "$has_reset"; then
         show_conflict_error
         exit 1
     fi
 
     # Disable all information commands when cleaning
-    if [ "$has_clean" = true ]; then
+    if [ "$has_clean" = true ] || [ "$has_reset" = true ]; then
         SHOW_HEALTH=false
         SHOW_LOGS=false
         SHOW_SUMMARY=false
@@ -394,11 +402,6 @@ parse_arguments() {
 
     if [ "$RUN_TRAINING" = true ] && [ "$TARGET_LEVEL" -ne 4 ]; then
         log_error "ML pipeline training utility requires --level 4"
-        exit 1
-    fi
-
-    if [ "$has_clean" = true ] && [ "$TARGET_LEVEL" -eq 9 ]; then
-        log_error "Use --stop --level 9 to stop the AI Assistant and keep its volumes"
         exit 1
     fi
 
@@ -477,6 +480,7 @@ run_health_checks_for_level() {
         3) run_feature_engineering_health_checks ;;
         4) run_ml_pipeline_health_checks ;;
         5) run_orchestration_health_checks ;;
+        6) run_observability_health_checks ;;
         9) run_ai_assistant_health_checks ;;
         *)
             log_warning "Health checks not implemented for level $level yet"
@@ -614,50 +618,8 @@ main() {
             done
             ;;
         stop)
-            # Get all levels to stop (target level + dependencies for cascading levels)
-            local stop_levels=()
-            if [ "$TARGET_LEVEL" -eq 0 ] || [ "$TARGET_LEVEL" -eq 1 ] || [ "$TARGET_LEVEL" -eq 3 ] ||
-                [ "$TARGET_LEVEL" -eq 6 ] || [ "$TARGET_LEVEL" -eq 9 ]; then
-                # Stop only the target level
-                stop_levels=("$TARGET_LEVEL")
-            else
-                # Levels 2, 4, 5: cascade stop to dependencies
-                mapfile -t stop_levels < <(resolve_level_hierarchy "$TARGET_LEVEL")
-            fi
-            
-            log_info "Stopping levels: ${stop_levels[*]}"
-            echo ""
-            
-            # Stop each level in order (dependencies first, then target)
-            for level in "${stop_levels[@]}"; do
-                log_info "Stopping Level $level: ${LEVEL_NAMES[$level]}..."
-                case $level in
-                    0)
-                        stop_infrastructure true false  # Remove containers AND volumes, no cascade
-                        ;;
-                    1)
-                        stop_data_ingestion true false  # Remove containers AND volumes, no cascade
-                        ;;
-                    2)
-                        stop_data_processing true false  # Remove containers AND volumes, no cascade
-                        ;;
-                    3)
-                        stop_feature_engineering true false  # Remove containers AND volumes, no cascade
-                        ;;
-                    4)
-                        stop_ml_pipeline true false  # Remove containers AND volumes, no cascade
-                        ;;
-                     5)
-                        stop_orchestration true false  # Remove containers AND volumes, no cascade
-                        ;;
-                     6)
-                        stop_observability true false  # Remove containers AND volumes, no cascade
-                        ;;
-                    9)
-                        stop_ai_assistant
-                        ;;
-                esac
-            done
+            print_level_header "$TARGET_LEVEL" "Stopping"
+            docker_compose_down "$TARGET_LEVEL"
             ;;
         restart)
             case $TARGET_LEVEL in
@@ -688,102 +650,15 @@ main() {
             esac
             ;;
         clean)
-            print_header "Full Cleanup - Level $TARGET_LEVEL"
-            
-            # Get all levels to clean (target level + dependencies)
-            local clean_levels=()
-            mapfile -t clean_levels < <(resolve_level_hierarchy "$TARGET_LEVEL")
-            
-            echo -e "${RED}[WARN] DESTRUCTIVE OPERATION - This will permanently delete:${NC}"
-            echo ""
-            echo -e "${YELLOW}For Level $TARGET_LEVEL and all dependencies (${clean_levels[*]}):${NC}"
-            echo "  - All running and stopped containers"
-            echo "  - All named volumes (data will be lost)"
-            echo "  - All custom networks"
-            echo "  - All project-specific Docker images"
-            echo "  - All dangling images"
-            echo ""
-            echo -e "${RED}This action cannot be undone${NC}"
-            echo ""
-            read -p "Type 'yes' to confirm complete cleanup: " confirm
-                if [ "$confirm" = "yes" ]; then
-                    # Reverse the levels for cleanup (from highest to lowest)
-                    reversed_levels=()
-                    for ((i=${#clean_levels[@]}-1; i>=0; i--)); do
-                        reversed_levels+=("${clean_levels[i]}")
-                    done
-                    log_info "Performing full cleanup for levels: ${reversed_levels[*]}"
-                    echo ""
-
-                    # Clean each level in reverse order (from highest to lowest)
-                    for level in "${reversed_levels[@]}"; do
-                        echo ""
-                        echo "Cleaning Level $level..."
-                        
-                        # Step 1: Stop containers for this level
-                        echo "  Stopping containers..."
-                        docker compose stop --level $level 2>/dev/null || true
-                        
-                        # Step 2: Remove containers for this level
-                        echo "  Removing containers..."
-                        docker compose rm -f --level $level 2>/dev/null || true
-                        
-                        # Step 3: Remove volumes for this level
-                        echo "  Removing volumes..."
-                        docker compose down -v --level $level 2>/dev/null || true
-                        
-                        # Step 4: Remove networks for this level
-                        echo "  Removing networks..."
-                        docker compose down --remove-orphans --level $level 2>/dev/null || true
-                    done
-                    
-                    # Final cleanup of any remaining resources
-                    echo ""
-                    echo "Final cleanup of remaining resources..."
-                    
-                    # Remove any remaining project containers
-                    remaining_containers=$(docker ps -aq --filter "label=com.docker.compose.project=clinical-trials" 2>/dev/null || true)
-                    if [ -n "$remaining_containers" ]; then
-                        echo "  Removing remaining containers..."
-                        docker rm -f $remaining_containers 2>/dev/null || true
-                    fi
-                    
-                    # Remove any remaining project volumes
-                    remaining_volumes=$(docker volume ls -q --filter "label=com.docker.compose.project=clinical-trials" 2>/dev/null || true)
-                    if [ -n "$remaining_volumes" ]; then
-                        echo "  Removing remaining volumes..."
-                        docker volume rm -f $remaining_volumes 2>/dev/null || true
-                    fi
-                    
-                    # Remove any remaining project networks
-                    remaining_networks=$(docker network ls -q --filter "label=com.docker.compose.project=clinical-trials" 2>/dev/null || true)
-                    if [ -n "$remaining_networks" ]; then
-                        echo "  Removing remaining networks..."
-                        docker network rm $remaining_networks 2>/dev/null || true
-                    fi
-                    
-                    # Remove project-specific images
-                    echo "  Removing project-specific images..."
-                    project_images=$(docker images --format "{{.Repository}}:{{.Tag}}" | grep "clinical-trials" 2>/dev/null || true)
-                    if [ -n "$project_images" ]; then
-                        echo "$project_images" | xargs -r docker rmi -f 2>/dev/null || true
-                    fi
-                    
-                    # Remove dangling images
-                    echo "  Removing dangling images..."
-                    dangling_images=$(docker images -f "dangling=true" -q 2>/dev/null || true)
-                    if [ -n "$dangling_images" ]; then
-                        docker rmi -f $dangling_images 2>/dev/null || true
-                    fi
-
-                    echo ""
-                    echo "[OK] Cleanup completed"
-            else
-                log_warning "Cleanup cancelled"
-            fi
+            print_level_header "$TARGET_LEVEL" "Removing containers"
+            docker_compose_down "$TARGET_LEVEL" true
+            ;;
+        reset)
+            reset_compose_project
+            return $?
             ;;
     esac
-    
+
     # Execute information commands based on level (skip after clean operations)
     if [ "$ACTION" != "clean" ]; then
         if [ "$SHOW_SUMMARY" = true ]; then

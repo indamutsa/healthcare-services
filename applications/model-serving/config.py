@@ -12,7 +12,7 @@ class ServiceSettings(BaseSettings):
     """Runtime configuration loaded from environment variables."""
 
     service_name: str = Field("clinical-model-serving", description="Service identifier")
-    environment: str = Field("development", description="Deployment environment name")
+    environment: str = Field("production", description="Deployment environment name; set ENVIRONMENT=development for a keyless local run")
     log_level: str = Field("INFO", description="Root log level")
 
     # MLflow configuration
@@ -42,13 +42,36 @@ class ServiceSettings(BaseSettings):
         600, description="How long to cache predictions in Redis"
     )
 
-    # Security
+    # Security. MODEL_API_KEY guards inference; MODEL_ADMIN_API_KEY guards model reload.
+    # They are separate so an inference caller cannot swap the served model.
     api_key: Optional[str] = Field(None, env="MODEL_API_KEY")
+    admin_api_key: Optional[str] = Field(None, env="MODEL_ADMIN_API_KEY")
+    # Comma-separated browser origins allowed by CORS; empty disables CORS headers.
+    cors_allow_origins: str = Field("", env="CORS_ALLOW_ORIGINS")
 
     class Config:
         env_file = ".env"
         env_file_encoding = "utf-8"
         case_sensitive = False
+
+
+LOCAL_ENVIRONMENTS = {"development", "dev", "local", "test"}
+
+
+def validate_security(settings: ServiceSettings) -> None:
+    """
+    Fail startup when a non-local environment has no inference key.
+
+    Local runs may leave MODEL_API_KEY unset; any other ENVIRONMENT must set it.
+    The admin key is never optional for reload: without it the reload endpoint
+    stays disabled (see middleware/auth.py).
+    """
+    if settings.environment.lower() not in LOCAL_ENVIRONMENTS and not settings.api_key:
+        raise RuntimeError(
+            f"MODEL_API_KEY is required when ENVIRONMENT is {settings.environment!r}"
+        )
+    if settings.api_key and settings.admin_api_key and settings.api_key == settings.admin_api_key:
+        raise RuntimeError("MODEL_API_KEY and MODEL_ADMIN_API_KEY must be different values")
 
 
 @lru_cache()

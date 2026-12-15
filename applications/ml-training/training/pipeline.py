@@ -8,6 +8,7 @@ from typing import Tuple
 
 from utils.data_loader import FeatureStoreLoader
 from models.preprocessor import DataPreprocessor
+from .gates import select_winner
 from .model_trainer import ModelTrainer
 from .mlflow_logger import MLflowLogger
 
@@ -36,13 +37,12 @@ class TrainingPipeline:
     
     def run(self):
         """Execute complete training pipeline."""
-        # Start parent MLflow run
+        # The experiment must exist before the parent run starts, or the run lands in the default one.
+        self.logger.setup_experiment()
+
         with mlflow.start_run(
             run_name=f"training_pipeline_{datetime.now().strftime('%Y%m%d_%H%M%S')}"
         ) as parent_run:
-            
-            # Setup experiment
-            self.logger.setup_experiment()
             
             # Log pipeline metadata
             self.logger.log_pipeline_metadata(self.config)
@@ -50,8 +50,10 @@ class TrainingPipeline:
             # 1. Load data
             X_train, X_val, X_test, y_train, y_val, y_test = self._load_data()
             
-            # 2. Preprocess
+            # 2. Preprocess (the raw rows are kept so the logged artifact can be checked on them)
+            raw_X_val = X_val
             X_train, X_val, X_test = self._preprocess(X_train, X_val, X_test)
+            self.logger.bind_preprocessing(self.preprocessor, raw_X_val)
             
             # 3. Train models
             self.results = self.model_trainer.train_all_models(
@@ -61,18 +63,20 @@ class TrainingPipeline:
             # 4. Log summary
             self.logger.log_training_summary(self.results)
             
-            # 5. Register best model
-            best_model_name, best_run_id = self._register_best_model()
+            # 5. Register the best model that passes the configured gates
+            best_model_name, best_run_id, model_version = self._register_best_model()
             
             # Log to parent run
             mlflow.log_param("best_model", best_model_name)
             mlflow.log_param("best_model_run_id", best_run_id)
+            mlflow.log_param("registered_model_version", model_version.version)
             mlflow.log_metric("best_val_auc", self.results[best_model_name]['roc_auc'])
             
             print(f"\n{'='*80}")
             print(f"[OK] Training Pipeline Complete")
             print(f"  Parent Run ID: {parent_run.info.run_id}")
-            print(f"  Best Model: {best_model_name}")
+            print(f"  Best Model: {best_model_name} (run {best_run_id})")
+            print(f"  Registered version: {model_version.version}")
             print(f"{'='*80}")
     
     def _load_data(self) -> Tuple:
@@ -118,15 +122,21 @@ class TrainingPipeline:
         
         return X_train, X_val, X_test
     
-    def _register_best_model(self) -> Tuple[str, str]:
-        """Register best model to registry."""
-        # Find best model
-        best_model_name = max(self.results, key=lambda x: self.results[x]['roc_auc'])
-        
-        # Register
-        best_run_id = self.logger.register_model(
-            best_model_name,
-            self.results[best_model_name]['roc_auc']
+    def _register_best_model(self) -> Tuple[str, str, object]:
+        """
+        Register the best model that meets the configured gates.
+
+        Raises GateFailure when no registrable model reaches min_auc and
+        min_precision_at_80_recall, and propagates any registration error.
+        """
+        evaluation = self.config['evaluation']
+        best_model_name = select_winner(
+            self.results,
+            min_auc=evaluation['min_auc'],
+            min_precision=evaluation['min_precision_at_80_recall'],
         )
-        
-        return best_model_name, best_run_id
+        best_run_id = self.results[best_model_name]['run_id']
+        model_version = self.logger.register_model(
+            best_model_name, best_run_id, self.results[best_model_name]
+        )
+        return best_model_name, best_run_id, model_version

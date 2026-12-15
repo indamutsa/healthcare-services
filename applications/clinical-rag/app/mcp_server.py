@@ -64,8 +64,13 @@ async def _run_tool(function: Callable[..., Result], *args: object) -> Result:
         raise mcp_tools.ClinicalToolError("The clinical tool is unavailable.") from None
 
 
+_API_PRINCIPAL_LABEL = "mcp"
+
+
 async def serve() -> None:
     settings = get_settings()
+    if not settings.rag_api_token:
+        raise ValueError("RAG_API_TOKEN must be set so the MCP server can call /ask")
     with ExitStack() as stack:
         engine = create_reader_engine(settings)
         stack.callback(engine.dispose)
@@ -108,6 +113,7 @@ async def serve() -> None:
             base_url=settings.clinical_rag_api_url.rstrip("/") + "/",
             timeout=settings.clinical_rag_api_timeout_seconds,
             trust_env=False,
+            headers={"Authorization": f"Bearer {settings.rag_api_token}", "X-User": _API_PRINCIPAL_LABEL},
         ) as api_client:
 
             @server.tool()

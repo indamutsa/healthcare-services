@@ -14,13 +14,16 @@ COPY pipeline.py /app/
 COPY feature_store.py /app/
 
 # Create data directory for metadata
-RUN mkdir -p /app/data && chmod 777 /app/data
+RUN mkdir -p /app/data && chown spark:spark /app/data
 
 # Set working directory
 WORKDIR /app
 
 # Set Python path
 ENV PYTHONPATH=/app:$PYTHONPATH
+
+# Run as the unprivileged user the base image provides (uid 185)
+USER spark
 
 # Default command
 CMD ["python3", "pipeline.py"]

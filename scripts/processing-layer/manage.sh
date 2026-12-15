@@ -137,50 +137,8 @@ start_data_processing() {
 
 # Stop data processing services (CASCADE STOP: Level 2 -> 1 -> 0)
 stop_data_processing() {
-    local remove_volumes=${1:-true}
-    local cascade=${2:-true}
-
-    print_header "Cascade Stop: Level 2 -> 1 -> 0"
-
-    echo -e "${YELLOW}This will stop levels: 2, 1, 0${NC}"
-    echo ""
-
     print_level_header 2 "Stopping"
-
-    if check_level_running 2; then
-        echo "Services to stop:"
-        for service in ${LEVEL_SERVICES[2]}; do
-            if check_service_running "$service"; then
-                echo -e "  - $service ${RED}[STOPPING]${NC}"
-            else
-                echo -e "  - $service ${YELLOW}[ALREADY STOPPED]${NC}"
-            fi
-        done
-        echo ""
-
-        log_info "Stopping data processing services..."
-        docker_compose_down 2 "$remove_volumes"
-
-        if [ "$remove_volumes" = true ]; then
-            log_warning "Volumes removed - processed data may be deleted"
-        fi
-
-        echo ""
-        log_success "Level 2 stopped"
-    else
-        log_warning "Level 2 is already stopped"
-    fi
-
-    # Then cascade to lower levels if requested
-    if [ "$cascade" = true ]; then
-        echo ""
-        stop_data_ingestion "$remove_volumes" "$cascade"
-        echo ""
-        log_success "Cascade stop complete (Levels 2 -> 0 stopped)"
-    else
-        echo ""
-        log_success "Level 2 stopped (no cascade)"
-    fi
+    docker_compose_down 2
 }
 
 # Restart data processing services
@@ -188,7 +146,7 @@ restart_data_processing() {
     print_level_header 2 "Restarting"
 
     log_info "Restarting data processing..."
-    stop_data_processing false
+    stop_data_processing
     sleep 5
     start_data_processing false
 
@@ -206,7 +164,7 @@ rebuild_data_processing() {
     echo ""
 
     log_info "Step 1: Stopping services..."
-    stop_data_processing false
+    stop_data_processing
 
     log_info "Step 2: Building images..."
     docker_compose_build 2

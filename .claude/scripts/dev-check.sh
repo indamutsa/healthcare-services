@@ -11,7 +11,7 @@ for tool in ruff pytest; do
     fi
 done
 
-ruff check --select E9,F63,F7,F82 applications/ tests/
+ruff check --select E9,F63,F7,F82 applications/ orchestration/ tests/
 pytest tests/unit -v
 
 # Pipe through a subshell so pipefail also captures Git and syntax-check failures.

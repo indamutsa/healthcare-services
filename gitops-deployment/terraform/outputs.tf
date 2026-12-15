@@ -53,6 +53,11 @@ output "db_instance_id" {
   value       = aws_db_instance.postgres.id
 }
 
+output "db_master_secret_arn" {
+  description = "Secrets Manager ARN holding the RDS master credential"
+  value       = aws_db_instance.postgres.master_user_secret[0].secret_arn
+}
+
 output "redis_endpoint" {
   description = "ElastiCache Redis endpoint"
   value       = aws_elasticache_replication_group.redis.primary_endpoint_address

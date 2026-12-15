@@ -1,3 +1,6 @@
+# Scrape config mounted by docker-compose.yml (observability profile).
+# Only endpoints that exist are listed. Jobs for services in other profiles
+# show as down until those profiles are running.
 global:
   scrape_interval: 15s
   evaluation_interval: 15s
@@ -35,18 +38,28 @@ scrape_configs:
     static_configs:
       - targets: ['kafka-exporter:9308']
 
+  # Spring Boot services expose Micrometer metrics under the actuator path.
   - job_name: 'clinical-services'
     static_configs:
-      - targets: ['clinical-data-gateway:8080', 'lab-results-processor:8081', 'model-serving:8000']
+      - targets: ['clinical-data-gateway:8080', 'lab-results-processor:8081']
     metrics_path: '/actuator/prometheus'
     scrape_interval: 30s
+
+  # The monitoring service mounts prometheus_client at /metrics.
+  - job_name: 'monitoring-service'
+    static_configs:
+      - targets: ['monitoring-service:8000']
+    metrics_path: '/metrics'
+    scrape_interval: 30s
+
+  # The model-serving API mounts prometheus_client at /metrics (no API key needed).
+  - job_name: 'model-serving'
+    static_configs:
+      - targets: ['model-serving:8000']
+    metrics_path: '/metrics'
+    scrape_interval: 15s
 
   - job_name: 'spark-metrics'
     static_configs:
       - targets: ['spark-master:8080', 'spark-worker:8081']
     scrape_interval: 30s
-
-alerting:
-  alertmanagers:
-    - static_configs:
-        - targets: []

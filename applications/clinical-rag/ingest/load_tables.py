@@ -281,7 +281,10 @@ def _iter_parquet_rows(
             yield tuple(row_values)
 
 
-def _create_table_and_comments(cur: psycopg.Cursor, schema: str, spec: DatasetSpec) -> None:
+def _create_table_and_comments(
+    cur: psycopg.Cursor, schema: str, spec: DatasetSpec, table_name: Optional[str] = None,
+) -> None:
+    table_name = table_name or spec.name
     col_defs = [
         sql.SQL("{} {}").format(sql.Identifier(col.name), sql.SQL(col.pg_type))
         for col in spec.columns
@@ -289,15 +292,15 @@ def _create_table_and_comments(cur: psycopg.Cursor, schema: str, spec: DatasetSp
     cur.execute(
         sql.SQL("CREATE TABLE IF NOT EXISTS {}.{} ({})").format(
             sql.Identifier(schema),
-            sql.Identifier(spec.name),
+            sql.Identifier(table_name),
             sql.SQL(", ").join(col_defs),
         )
     )
     cur.execute(
         sql.SQL("CREATE INDEX IF NOT EXISTS {} ON {}.{} ({}, {})").format(
-            sql.Identifier(f"idx_{spec.name}_patient_date"),
+            sql.Identifier(f"idx_{table_name}_patient_date"),
             sql.Identifier(schema),
-            sql.Identifier(spec.name),
+            sql.Identifier(table_name),
             sql.Identifier("patient_id"),
             sql.Identifier("date"),
         )
@@ -305,7 +308,7 @@ def _create_table_and_comments(cur: psycopg.Cursor, schema: str, spec: DatasetSp
     cur.execute(
         sql.SQL("COMMENT ON TABLE {}.{} IS {}").format(
             sql.Identifier(schema),
-            sql.Identifier(spec.name),
+            sql.Identifier(table_name),
             sql.Literal(spec.table_comment),
         )
     )
@@ -313,11 +316,23 @@ def _create_table_and_comments(cur: psycopg.Cursor, schema: str, spec: DatasetSp
         cur.execute(
             sql.SQL("COMMENT ON COLUMN {}.{}.{} IS {}").format(
                 sql.Identifier(schema),
-                sql.Identifier(spec.name),
+                sql.Identifier(table_name),
                 sql.Identifier(col.name),
                 sql.Literal(col.comment),
             )
         )
+
+
+def ensure_live_tables(settings: Optional[Settings] = None) -> None:
+    """Create any missing live trial table and refresh its comments, so a staged revision can be published into it."""
+    cfg = settings or get_settings()
+    with psycopg.connect(_psycopg_dsn(cfg.writer_dsn()), autocommit=True) as conn:
+        with conn.transaction():
+            with conn.cursor() as cur:
+                for dataset_name in cfg.trial_tables:
+                    spec = DATASET_SPECS.get(dataset_name)
+                    if spec is not None:
+                        _create_table_and_comments(cur, cfg.trial_schema, spec)
 
 
 def _replace_table_contents(
@@ -325,22 +340,30 @@ def _replace_table_contents(
     schema: str,
     spec: DatasetSpec,
     rows: Iterable[tuple[Any, ...]],
+    table_suffix: str = "",
 ) -> int:
+    """Load rows into `<table><suffix>`. With a suffix the table is rebuilt from scratch; without one it is truncated."""
+    table_name = f"{spec.name}{table_suffix}"
     col_idents = sql.SQL(", ").join(sql.Identifier(col.name) for col in spec.columns)
     row_count = 0
 
     with conn.transaction():
         with conn.cursor() as cur:
-            _create_table_and_comments(cur, schema, spec)
-            cur.execute(
-                sql.SQL("TRUNCATE TABLE {}.{}").format(
-                    sql.Identifier(schema),
-                    sql.Identifier(spec.name),
+            if table_suffix:
+                cur.execute(
+                    sql.SQL("DROP TABLE IF EXISTS {}.{}").format(sql.Identifier(schema), sql.Identifier(table_name))
                 )
-            )
+            _create_table_and_comments(cur, schema, spec, table_name)
+            if not table_suffix:
+                cur.execute(
+                    sql.SQL("TRUNCATE TABLE {}.{}").format(
+                        sql.Identifier(schema),
+                        sql.Identifier(table_name),
+                    )
+                )
             copy_stmt = sql.SQL("COPY {}.{} ({}) FROM STDIN").format(
                 sql.Identifier(schema),
-                sql.Identifier(spec.name),
+                sql.Identifier(table_name),
                 col_idents,
             )
             with cur.copy(copy_stmt) as copy:
@@ -351,14 +374,19 @@ def _replace_table_contents(
     return row_count
 
 
-def load_all_tables(settings: Optional[Settings] = None) -> dict[str, int]:
-    """Load all discovered silver parquet datasets from MinIO into PostgreSQL."""
+def load_all_tables(settings: Optional[Settings] = None, table_suffix: str = "") -> dict[str, int]:
+    """Load all discovered silver parquet datasets from MinIO into PostgreSQL.
+
+    With `table_suffix` the data goes to staging tables and a missing dataset is an error,
+    so a partial refresh cannot be published.
+    """
     cfg = settings or get_settings()
+    strict = bool(table_suffix)
     s3_client = _create_s3_client(cfg)
     base_prefix = cfg.minio_processed_prefix.strip("/")
     loaded_counts: dict[str, int] = {}
 
-    with psycopg.connect(_psycopg_dsn(cfg.writer_dsn())) as conn:
+    with psycopg.connect(_psycopg_dsn(cfg.writer_dsn()), autocommit=True) as conn:
         for dataset_name in cfg.trial_tables:
             spec = DATASET_SPECS.get(dataset_name)
             if spec is None:
@@ -370,7 +398,7 @@ def load_all_tables(settings: Optional[Settings] = None) -> dict[str, int]:
                 parquet_keys = _list_parquet_keys(s3_client, cfg.minio_bucket, dataset_prefix)
             except ClientError as exc:
                 error_code = exc.response.get("Error", {}).get("Code", "")
-                if error_code in {"NoSuchBucket", "NoSuchKey", "404"}:
+                if error_code in {"NoSuchBucket", "NoSuchKey", "404"} and not strict:
                     logger.warning(
                         "Bucket or prefix missing for dataset '%s' (s3://%s/%s): %s; skipping",
                         dataset_name,
@@ -381,6 +409,10 @@ def load_all_tables(settings: Optional[Settings] = None) -> dict[str, int]:
                     continue
                 raise
 
+            if not parquet_keys and strict:
+                raise RuntimeError(
+                    f"No parquet files found for dataset '{dataset_name}' at s3://{cfg.minio_bucket}/{dataset_prefix}"
+                )
             if not parquet_keys:
                 logger.warning(
                     "No parquet files found for dataset '%s' at s3://%s/%s; skipping",
@@ -391,7 +423,7 @@ def load_all_tables(settings: Optional[Settings] = None) -> dict[str, int]:
                 continue
 
             rows = _iter_parquet_rows(s3_client, cfg.minio_bucket, parquet_keys, spec)
-            count = _replace_table_contents(conn, cfg.trial_schema, spec, rows)
+            count = _replace_table_contents(conn, cfg.trial_schema, spec, rows, table_suffix)
             loaded_counts[dataset_name] = count
             logger.info(
                 "Loaded %d rows into %s.%s from %d parquet file(s)",

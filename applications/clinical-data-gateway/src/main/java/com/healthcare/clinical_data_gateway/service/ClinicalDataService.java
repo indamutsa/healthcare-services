@@ -11,10 +11,18 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jms.core.JmsTemplate;
 import org.springframework.stereotype.Service;
 
+import jakarta.jms.Connection;
+import jakarta.jms.ConnectionFactory;
+import jakarta.jms.JMSException;
+
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 /**
  * Service for processing clinical trial data and sending to JMS queues
@@ -24,11 +32,17 @@ import java.util.UUID;
 @RequiredArgsConstructor
 @Slf4j
 public class ClinicalDataService {
+
+    public static final String HEALTHY = "HEALTHY";
+    public static final String UNHEALTHY = "UNHEALTHY";
     
     private final JmsTemplate jmsTemplate;
     private final ValidationService validationService;
     private final ObjectMapper objectMapper;
     
+    @Value("${clinical.health.broker-timeout-ms:2000}")
+    private long brokerCheckTimeoutMs;
+
     @Value("${clinical.jms.queues.vital-signs:CLINICAL.VITAL.SIGNS}")
     private String vitalSignsQueue;
     
@@ -75,8 +89,9 @@ public class ClinicalDataService {
             return processingId;
             
         } catch (Exception e) {
+            // Exception class only: messages and stack traces can echo payload fragments
             log.error("Failed to process clinical data - MessageID: {}, Error: {}", 
-                    payload.getMessageId(), e.getMessage(), e);
+                    payload.getMessageId(), e.getClass().getSimpleName());
             throw new ClinicalDataException("Failed to process clinical data: " + e.getMessage(), e);
         }
     }
@@ -92,13 +107,15 @@ public class ClinicalDataService {
      * Get queue health status for monitoring
      */
     public Map<String, Object> getQueueHealthStatus() {
+        // One bounded broker check; every configured queue shares the same queue manager
+        String state = isBrokerReachable() ? HEALTHY : UNHEALTHY;
         Map<String, Object> status = new HashMap<>();
-        status.put("vitalSignsQueue", checkQueueHealth(vitalSignsQueue));
-        status.put("labResultsQueue", checkQueueHealth(labResultsQueue));
-        status.put("adverseEventsQueue", checkQueueHealth(adverseEventsQueue));
-        status.put("demographicsQueue", checkQueueHealth(demographicsQueue));
-        status.put("priorityQueue", checkQueueHealth(priorityQueue));
-        status.put("overall", "HEALTHY"); // Simplified for demo
+        status.put("vitalSignsQueue", state);
+        status.put("labResultsQueue", state);
+        status.put("adverseEventsQueue", state);
+        status.put("demographicsQueue", state);
+        status.put("priorityQueue", state);
+        status.put("overall", state);
         return status;
     }
     
@@ -228,16 +245,33 @@ public class ClinicalDataService {
     }
     
     /**
-     * Check health of individual queue (simplified for demo)
+     * Open and close a broker connection, giving up after the configured timeout.
      */
-    private String checkQueueHealth(String queueName) {
+    boolean isBrokerReachable() {
+        ConnectionFactory connectionFactory = jmsTemplate.getConnectionFactory();
+        if (connectionFactory == null) {
+            return false;
+        }
+        CompletableFuture<Boolean> probe = CompletableFuture.supplyAsync(() -> {
+            try (Connection connection = connectionFactory.createConnection()) {
+                connection.start();
+                return true;
+            } catch (JMSException e) {
+                return false;
+            }
+        });
         try {
-            // In a real implementation, you would check queue depth, connectivity, etc.
-            // For demo purposes, we'll just return HEALTHY
-            return "HEALTHY";
-        } catch (Exception e) {
-            log.error("Queue health check failed for {}: {}", queueName, e.getMessage());
-            return "UNHEALTHY";
+            return probe.get(brokerCheckTimeoutMs, TimeUnit.MILLISECONDS);
+        } catch (TimeoutException e) {
+            probe.cancel(true);
+            log.warn("Broker health check timed out after {} ms", brokerCheckTimeoutMs);
+            return false;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return false;
+        } catch (ExecutionException e) {
+            log.warn("Broker health check failed: {}", e.getCause().getClass().getSimpleName());
+            return false;
         }
     }
 }

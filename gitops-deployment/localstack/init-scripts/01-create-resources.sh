@@ -9,8 +9,11 @@ set -e
 echo "[INFO] Initializing LocalStack AWS Resources..."
 echo "Note: S3 buckets are managed by MinIO"
 
-export AWS_ACCESS_KEY_ID=test
-export AWS_SECRET_ACCESS_KEY=test
+# LocalStack accepts any non-empty identity. Inside the LocalStack container the
+# standard AWS variables are already set; elsewhere export them (any values).
+: "${AWS_ACCESS_KEY_ID:=localstack}"
+: "${AWS_SECRET_ACCESS_KEY:=$(head -c 8 /dev/urandom | od -An -tx1 | tr -d ' \n')}"
+export AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY
 export AWS_DEFAULT_REGION=us-east-1
 export AWS_ENDPOINT_URL=http://localhost:4566
 
@@ -111,30 +114,21 @@ echo "[OK] DynamoDB Tables created"
 # ========================================
 echo "[INFO] Creating Secrets..."
 
+# Random value per local secret; nothing is stored in source control.
+rand_hex() { head -c 16 /dev/urandom | od -An -tx1 | tr -d ' \n'; }
+
 awslocal secretsmanager create-secret \
   --name clinical-mlops/api-keys \
-  --secret-string '{
-    "api_key": "test-api-key-12345",
-    "service_key": "test-service-key-67890",
-    "webhook_secret": "test-webhook-secret"
-  }'
+  --secret-string "{\"api_key\": \"$(rand_hex)\", \"service_key\": \"$(rand_hex)\", \"webhook_secret\": \"$(rand_hex)\"}"
 
 awslocal secretsmanager create-secret \
   --name clinical-mlops/database \
-  --secret-string '{
-    "host": "postgres-mlflow",
-    "port": "5432",
-    "username": "mlflow_user",
-    "password": "test-password",
-    "database": "mlflow_db"
-  }'
+  --secret-string "{\"host\": \"postgres-mlflow\", \"port\": \"5432\", \"username\": \"mlflow\", \"password\": \"$(rand_hex)\", \"database\": \"mlflow\"}"
 
+# Placeholders only; set real endpoints and keys outside source control.
 awslocal secretsmanager create-secret \
   --name clinical-mlops/external-services \
-  --secret-string '{
-    "slack_webhook": "https://hooks.slack.com/test",
-    "pagerduty_key": "test-pd-key"
-  }'
+  --secret-string '{"alert_webhook": "", "pager_key": ""}'
 
 echo "[OK] Secrets created"
 

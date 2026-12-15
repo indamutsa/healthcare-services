@@ -1,8 +1,8 @@
+# Example, not part of the Kustomize route. Apply with: kubectl apply -n <namespace> -f istio/
 apiVersion: networking.istio.io/v1beta1
 kind: VirtualService
 metadata:
   name: mlflow
-  namespace: clinical-mlops
 spec:
   hosts:
   - "mlflow.clinical-mlops.local"
