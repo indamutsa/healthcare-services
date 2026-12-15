@@ -70,7 +70,7 @@ class TrainingPipeline:
             mlflow.log_metric("best_val_auc", self.results[best_model_name]['roc_auc'])
             
             print(f"\n{'='*80}")
-            print(f"✓ Training Pipeline Complete")
+            print(f"[OK] Training Pipeline Complete")
             print(f"  Parent Run ID: {parent_run.info.run_id}")
             print(f"  Best Model: {best_model_name}")
             print(f"{'='*80}")

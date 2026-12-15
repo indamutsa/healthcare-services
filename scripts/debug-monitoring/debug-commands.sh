@@ -1,7 +1,7 @@
 #!/bin/bash
 #
 # Debug Commands Module
-# Comprehensive debugging and troubleshooting utilities for Clinical Trials Service
+# Debugging and troubleshooting utilities for Clinical Trials Service
 #
 
 # Get the directory of this script
@@ -216,8 +216,8 @@ debug_resource_monitoring() {
     
     # System resources
     echo -e "${BLUE}System Resources${NC}"
-    echo "Memory: $(free -h | awk 'NR==2{print $3"/"$2 " (" $5 ")"})'"
-    echo "Disk: $(df -h / | awk 'NR==2{print $3"/"$2 " (" $5 ")"})'"
+    echo "Memory: $(free -h | awk 'NR==2{print $3"/"$2 " (" $5 ")"}')"
+    echo "Disk: $(df -h / | awk 'NR==2{print $3"/"$2 " (" $5 ")"}')"
 }
 
 # --- Level 3: Network Analysis ---

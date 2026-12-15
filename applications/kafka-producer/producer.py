@@ -296,11 +296,11 @@ class ClinicalKafkaProducer:
             record_metadata = future.get(timeout=60)
             
             logger.debug(
-                f"✓ Sent to {record_metadata.topic} "
+                f"[OK] Sent to {record_metadata.topic} "
                 f"[partition={record_metadata.partition}, offset={record_metadata.offset}]"
             )
         except KafkaError as e:
-            logger.error(f"✗ Failed to send message to {topic}: {e}")
+            logger.error(f"[FAIL] Failed to send message to {topic}: {e}")
     
     def run(self):
         """
@@ -308,7 +308,7 @@ class ClinicalKafkaProducer:
         - Random sleep (1–10s) between batches
         - 1-hour pause after every 1000 messages
         """
-        logger.info("🚀 Starting clinical data generation (randomized intervals + hourly pause)...")
+        logger.info("[INFO] Starting clinical data generation (randomized intervals + hourly pause)...")
         message_count = 0
         stats = {"vitals": 0, "medications": 0, "labs": 0, "adverse_events": 0}
 
@@ -347,11 +347,11 @@ class ClinicalKafkaProducer:
                     # After every 1000 messages, pause for one hour
                     if message_count % 1000 == 0:
                         logger.info(
-                            f"⏸️  Reached {message_count} messages. "
+                            f"[INFO] Reached {message_count} messages. "
                             f"Pausing for 2 minutes (simulating site downtime)..."
                         )
                         time.sleep(120)  # 2 minutes pause
-                        logger.info("✅ Resuming data generation...")
+                        logger.info("[OK] Resuming data generation...")
 
                 # Random delay between 1–10 seconds between bursts
                 sleep_time = random.uniform(5, 10)
@@ -359,12 +359,12 @@ class ClinicalKafkaProducer:
                 time.sleep(sleep_time)
 
         except KeyboardInterrupt:
-            logger.info("🛑 Interrupted by user. Shutting down producer...")
+            logger.info("[INFO] Interrupted by user. Shutting down producer...")
         finally:
             self.producer.flush()
             self.producer.close()
             logger.info(
-                f"✅ Producer stopped. Total messages: {message_count} | "
+                f"[OK] Producer stopped. Total messages: {message_count} | "
                 f"Final stats - Vitals: {stats['vitals']}, "
                 f"Meds: {stats['medications']}, "
                 f"Labs: {stats['labs']}, "
@@ -388,10 +388,10 @@ if __name__ == "__main__":
     logger.info("Clinical MLOps - Kafka Data Producer")
     logger.info("=" * 60)
     logger.info(f"Configuration:")
-    logger.info(f"  • Kafka Brokers: {bootstrap_servers}")
-    logger.info(f"  • Patients: {num_patients}")
-    logger.info(f"  • Message Rate: {message_rate}/sec")
-    logger.info(f"  • Distribution: 70% vitals, 20% meds, 9% labs, 1% adverse")
+    logger.info(f"  [INFO] Kafka Brokers: {bootstrap_servers}")
+    logger.info(f"  [INFO] Patients: {num_patients}")
+    logger.info(f"  [INFO] Message Rate: {message_rate}/sec")
+    logger.info(f"  [INFO] Distribution: 70% vitals, 20% meds, 9% labs, 1% adverse")
     logger.info("=" * 60)
     
     # Create and run producer

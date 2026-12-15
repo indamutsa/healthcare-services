@@ -1,6 +1,6 @@
 """
 Feature Engineering Pipeline DAG
-Automated daily feature engineering for clinical trials data
+Simulated feature engineering workflow
 """
 
 from datetime import datetime, timedelta
@@ -27,16 +27,15 @@ def check_silver_data_availability(**context):
     execution_date = context['ds']
     print(f"Checking silver data availability for date: {execution_date}")
     
-    # This would typically check MinIO/S3 for data existence
-    # For now, simulate the check
+    # Check the fixture date. This task does not query MinIO.
     import random
     data_available = random.random() > 0.1  # 90% chance data is available
     
     if data_available:
-        print(f"✓ Silver data available for {execution_date}")
+        print(f"[OK] Silver data available for {execution_date}")
         return True
     else:
-        print(f"✗ No silver data found for {execution_date}")
+        print(f"[FAIL] No silver data found for {execution_date}")
         raise ValueError(f"No silver data available for {execution_date}")
 
 
@@ -84,7 +83,7 @@ def validate_feature_store(**context):
     validation_passed = random.random() > 0.05  # 95% success rate
     
     if validation_passed:
-        print(f"✓ Feature store validation passed for {execution_date}")
+        print(f"[OK] Feature store validation passed for {execution_date}")
         return {
             "validation_status": "passed",
             "date": execution_date,
@@ -93,7 +92,7 @@ def validate_feature_store(**context):
             "offline_store_sync": True
         }
     else:
-        print(f"✗ Feature store validation failed for {execution_date}")
+        print(f"[FAIL] Feature store validation failed for {execution_date}")
         raise ValueError(f"Feature store validation failed for {execution_date}")
 
 
@@ -114,14 +113,14 @@ def monitor_feature_quality(**context):
     quality_acceptable = all(metric < 0.1 for metric in quality_metrics.values())
     
     if quality_acceptable:
-        print(f"✓ Feature quality acceptable for {execution_date}")
+        print(f"[OK] Feature quality acceptable for {execution_date}")
         return {
             "quality_status": "acceptable",
             "date": execution_date,
             "metrics": quality_metrics
         }
     else:
-        print(f"⚠️ Feature quality issues detected for {execution_date}")
+        print(f"[WARN] Feature quality issues detected for {execution_date}")
         return {
             "quality_status": "warning",
             "date": execution_date,
@@ -199,7 +198,7 @@ default_args = {
 with DAG(
     'feature_engineering_pipeline',
     default_args=default_args,
-    description='Automated daily feature engineering for clinical trials data',
+    description='Simulated feature engineering workflow',
     schedule_interval=timedelta(hours=6),  # Run every 6 hours
     catchup=False,
     tags=['clinical_trials', 'feature_engineering', 'mlops', 'daily'],

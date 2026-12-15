@@ -1,57 +1,27 @@
-# Navigate to your project directory
-cd applications/clinical-data-gateway
+# Clinical Data Gateway API
 
-# Download and install all dependencies
-mvn dependency:resolve
+The gateway listens on host port `8082` in Compose. A locally started Spring Boot process uses port `8080` by default and requires access to the configured IBM MQ broker.
 
-# Or do a clean install (downloads deps + compiles)
-mvn clean install
+```bash
+./pipeline-manager.sh --start --level 1
+curl -fsS http://localhost:8082/actuator/health
+curl -fsS http://localhost:8082/api/clinical/health
+curl -fsS http://localhost:8082/api/clinical/stats
+```
 
-# Just download dependencies without compiling
-mvn dependency:go-offline
+| Endpoint | Purpose |
+| --- | --- |
+| `POST /api/clinical/data` | Validate a clinical payload and enqueue it in IBM MQ. |
+| `POST /api/clinical/validate` | Validate a clinical payload without sending it. |
+| `GET /api/clinical/health` | Read gateway health information. |
+| `GET /api/clinical/stats` | Read processing and queue statistics. |
 
----
+Vitals, lab results, adverse events and demographics route to their configured queues. Critical records use the priority queue. Send synthetic payloads with the [generator](data-generation.md) and inspect the [consumer](lab-processor-api.md) logs.
 
-Great! Now you have a working clinical data gateway that can accept REST calls and route them to IBM MQ queues.
+For local Java development, run the following from the repository root:
 
-Let's test the complete flow:
-
-## Next Steps
-
-**1. Start the Spring Boot application:**
 ```bash
 cd applications/clinical-data-gateway
+mvn dependency:go-offline
 mvn spring-boot:run
 ```
-
-**2. Test the health endpoint:**
-```bash
-curl http://localhost:8080/actuator/health
-```
-
-**3. Run your Python data generator:**
-```bash
-cd /workspaces/clinical-trials-service
-python3 operations/scripts/demo/clinical_data_generator.py --endpoint http://localhost:8080 --interval 5-15 --count 10
-```
-
-## What Should Happen
-
-The data flow will be:
-- Python generator creates realistic clinical data
-- POST to `http://localhost:8080/api/clinical/data`
-- Spring Boot validates the clinical data
-- Routes to appropriate IBM MQ queue (vital signs, lab results, adverse events, demographics)
-- Critical data goes to priority queue
-
-## For Your Interview Demo
-
-You can monitor:
-- **Application logs** showing message processing
-- **Test the health endpoint directly**: `curl http://localhost:8080/api/clinical/health`
-- **Stats endpoint**: `http://localhost:8080/api/clinical/stats`
-- **Queue routing** based on data type and severity
-
-The architecture demonstrates enterprise patterns: domain modeling, validation, message routing, monitoring, and HIPAA compliance considerations.
-
-Try the health check first to confirm the application started correctly, then run the generator to see the complete clinical trial data pipeline in action.

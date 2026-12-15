@@ -61,7 +61,7 @@ class FeatureMetadata:
         """Save metadata to file."""
         with open(path, 'w') as f:
             f.write(self.to_json())
-        print(f"✓ Feature metadata saved: {path}")
+        print(f"[OK] Feature metadata saved: {path}")
     
     def get_feature_list(self) -> List[str]:
         """Get list of all feature names."""

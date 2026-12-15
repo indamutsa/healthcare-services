@@ -36,7 +36,6 @@ RUN mkdir -p /opt/airflow/dags /opt/airflow/logs /opt/airflow/plugins
 ENV AIRFLOW__CORE__LOAD_EXAMPLES=False
 ENV AIRFLOW__CORE__EXECUTOR=LocalExecutor
 ENV AIRFLOW__DATABASE__SQL_ALCHEMY_CONN=postgresql+psycopg2://airflow:airflow@postgres-airflow:5432/airflow
-ENV AIRFLOW__CORE__FERNET_KEY=UKMzEm3yIuFYEq1y3-2FxGb6l6_kU5KDo5YN6RnGq3Q=
 ENV AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION=True
 ENV AIRFLOW__WEBSERVER__EXPOSE_CONFIG=True
 

@@ -49,7 +49,7 @@ class ClinicalDataValidatorOperator(BaseOperator):
 
     def execute(self, context):
         try:
-            self.log.info(f"Validating clinical dataset: {self.dataset_path}")
+            self.log.info(f"Simulating clinical dataset validation: {self.dataset_path}")
 
             # Simulate data validation
             validation_results = {
@@ -81,7 +81,7 @@ class ClinicalDataValidatorOperator(BaseOperator):
             if validation_results["errors"]:
                 raise AirflowException(f"Data validation failed with {len(validation_results['errors'])} errors")
 
-            self.log.info(f"Validation completed successfully. Score: {validation_results['validation_score']:.2f}%")
+            self.log.info(f"Simulated validation score: {validation_results['validation_score']:.2f}%")
             return validation_results
 
         except Exception as e:

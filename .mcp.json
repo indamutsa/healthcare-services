@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "clinical-rag": {
+      "type": "http",
+      "url": "http://localhost:8011/mcp",
+      "headers": {
+        "Authorization": "Bearer ${MCP_AUTH_TOKEN}"
+      }
+    }
+  }
+}

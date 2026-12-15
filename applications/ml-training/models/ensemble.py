@@ -33,7 +33,7 @@ class EnsembleModel:
             model: Trained model
         """
         self.models[name] = model
-        print(f"✓ Added {name} to ensemble")
+        print(f"[OK] Added {name} to ensemble")
     
     def build_ensemble(self) -> VotingClassifier:
         """
@@ -63,7 +63,7 @@ class EnsembleModel:
             weights=weights
         )
         
-        print(f"✓ Ensemble created")
+        print(f"[OK] Ensemble created")
         print(f"  Method: {self.config['ensemble']['method']}")
         print(f"  Voting: {voting_type}")
         print(f"  Models: {list(self.models.keys())}")

@@ -24,38 +24,38 @@ start_feature_engineering() {
         case "$dependency" in
             0)
                 if ! check_level_running 0; then
-                    echo -e "  ${YELLOW}⚠️  Dependency: Level 0 (Infrastructure) not running${NC}"
-                    echo -e "  ${CYAN}→ Auto-starting Level 0...${NC}"
+                    echo -e "  ${YELLOW}[WARN] Dependency: Level 0 (Infrastructure) not running${NC}"
+                    echo -e "  ${CYAN}-> Auto-starting Level 0...${NC}"
                     echo ""
                     start_infrastructure false
                     echo ""
-                    echo -e "  ${GREEN}✓ Level 0 started${NC}"
+                    echo -e "  ${GREEN}[OK] Level 0 started${NC}"
                 else
-                    echo -e "  ${GREEN}✓ Dependency: Level 0 (Infrastructure) running${NC}"
+                    echo -e "  ${GREEN}[OK] Dependency: Level 0 (Infrastructure) running${NC}"
                 fi
                 ;;
             1)
                 if ! check_level_running 1; then
-                    echo -e "  ${YELLOW}⚠️  Dependency: Level 1 (Data Ingestion) not running${NC}"
-                    echo -e "  ${CYAN}→ Auto-starting Level 1...${NC}"
+                    echo -e "  ${YELLOW}[WARN] Dependency: Level 1 (Data Ingestion) not running${NC}"
+                    echo -e "  ${CYAN}-> Auto-starting Level 1...${NC}"
                     echo ""
                     start_data_ingestion false
                     echo ""
-                    echo -e "  ${GREEN}✓ Level 1 started${NC}"
+                    echo -e "  ${GREEN}[OK] Level 1 started${NC}"
                 else
-                    echo -e "  ${GREEN}✓ Dependency: Level 1 (Data Ingestion) running${NC}"
+                    echo -e "  ${GREEN}[OK] Dependency: Level 1 (Data Ingestion) running${NC}"
                 fi
                 ;;
             2)
                 if ! check_level_running 2; then
-                    echo -e "  ${YELLOW}⚠️  Dependency: Level 2 (Data Processing) not running${NC}"
-                    echo -e "  ${CYAN}→ Auto-starting Level 2...${NC}"
+                    echo -e "  ${YELLOW}[WARN] Dependency: Level 2 (Data Processing) not running${NC}"
+                    echo -e "  ${CYAN}-> Auto-starting Level 2...${NC}"
                     echo ""
                     start_data_processing false
                     echo ""
-                    echo -e "  ${GREEN}✓ Level 2 started${NC}"
+                    echo -e "  ${GREEN}[OK] Level 2 started${NC}"
                 else
-                    echo -e "  ${GREEN}✓ Dependency: Level 2 (Data Processing) running${NC}"
+                    echo -e "  ${GREEN}[OK] Dependency: Level 2 (Data Processing) running${NC}"
                 fi
                 ;;
         esac
@@ -71,9 +71,9 @@ start_feature_engineering() {
     echo "Level 0 Services:"
     for service in ${LEVEL_SERVICES[0]}; do
         if check_service_running "$service"; then
-            echo -e "  ${GREEN}✓${NC} $service"
+            echo -e "  ${GREEN}[OK]${NC} $service"
         else
-            echo -e "  ${RED}✗${NC} $service"
+            echo -e "  ${RED}[FAIL]${NC} $service"
         fi
     done
     echo ""
@@ -81,9 +81,9 @@ start_feature_engineering() {
     echo "Level 1 Services:"
     for service in ${LEVEL_SERVICES[1]}; do
         if check_service_running "$service"; then
-            echo -e "  ${GREEN}✓${NC} $service"
+            echo -e "  ${GREEN}[OK]${NC} $service"
         else
-            echo -e "  ${RED}✗${NC} $service"
+            echo -e "  ${RED}[FAIL]${NC} $service"
         fi
     done
     echo ""
@@ -91,9 +91,9 @@ start_feature_engineering() {
     echo "Level 2 Services:"
     for service in ${LEVEL_SERVICES[2]}; do
         if check_service_running "$service"; then
-            echo -e "  ${GREEN}✓${NC} $service"
+            echo -e "  ${GREEN}[OK]${NC} $service"
         else
-            echo -e "  ${RED}✗${NC} $service"
+            echo -e "  ${RED}[FAIL]${NC} $service"
         fi
     done
     echo ""
@@ -106,7 +106,7 @@ start_feature_engineering() {
         echo "Level 3 Services:"
         for service in ${LEVEL_SERVICES[3]}; do
             if check_service_running "$service"; then
-                echo -e "  ${GREEN}✓${NC} $service"
+                echo -e "  ${GREEN}[OK]${NC} $service"
             fi
         done
         return 0
@@ -117,12 +117,12 @@ start_feature_engineering() {
     for service in ${LEVEL_SERVICES[3]}; do
         if check_service_running "$service"; then
             if [ "$force_recreate" = true ]; then
-                echo -e "    • $service ${YELLOW}[RESTARTING]${NC}"
+                echo -e "    - $service ${YELLOW}[RESTARTING]${NC}"
             else
-                echo -e "    • $service ${GREEN}[ALREADY RUNNING]${NC}"
+                echo -e "    - $service ${GREEN}[ALREADY RUNNING]${NC}"
             fi
         else
-            echo -e "    • $service ${BLUE}[STARTING]${NC}"
+            echo -e "    - $service ${BLUE}[STARTING]${NC}"
         fi
     done
     echo ""
@@ -131,20 +131,20 @@ start_feature_engineering() {
     docker_compose_up 3 "$force_recreate"
 
     echo ""
-    echo -e "  ${GREEN}✓ Level 3 started${NC}"
+    echo -e "  ${GREEN}[OK] Level 3 started${NC}"
     echo ""
     echo "Next Steps:"
-    echo "  • View status:    ./pipeline-manager.sh --level 3 -s"
-    echo "  • Follow logs:    ./pipeline-manager.sh --level 3 -l"
-    echo "  • Run health:     ./pipeline-manager.sh --level 3 -h"
+    echo "  - View status:    ./pipeline-manager.sh --level 3 -s"
+    echo "  - Follow logs:    ./pipeline-manager.sh --level 3 -l"
+    echo "  - Run health:     ./pipeline-manager.sh --level 3 -h"
 }
 
-# Stop feature engineering services (CASCADE STOP: stops Level 3 → 2 → 1 → 0)
+# Stop feature engineering services (CASCADE STOP: stops Level 3 -> 2 -> 1 -> 0)
 stop_feature_engineering() {
     local remove_volumes=${1:-true}
     local cascade=${2:-true}
 
-    print_header "🔻 Cascade Stop: Level 3 → 2 → 1 → 0"
+    print_header "Cascade Stop: Level 3 -> 2 -> 1 -> 0"
 
     echo -e "${YELLOW}This will stop levels: 3, 2, 1, 0${NC}"
     echo ""
@@ -155,9 +155,9 @@ stop_feature_engineering() {
         echo "Services to stop:"
         for service in ${LEVEL_SERVICES[3]}; do
             if check_service_running "$service"; then
-                echo -e "  • $service ${RED}[STOPPING]${NC}"
+                echo -e "  - $service ${RED}[STOPPING]${NC}"
             else
-                echo -e "  • $service ${YELLOW}[ALREADY STOPPED]${NC}"
+                echo -e "  - $service ${YELLOW}[ALREADY STOPPED]${NC}"
             fi
         done
         echo ""
@@ -180,7 +180,7 @@ stop_feature_engineering() {
         echo ""
         stop_data_processing "$remove_volumes" "$cascade"
         echo ""
-        log_success "Cascade stop complete (Levels 3 → 0 stopped)"
+        log_success "Cascade stop complete (Levels 3 -> 0 stopped)"
     else
         echo ""
         log_success "Level 3 stopped (no cascade)"
@@ -201,7 +201,7 @@ restart_feature_engineering() {
 
 # Rebuild feature engineering from scratch
 rebuild_feature_engineering() {
-    print_header "🔨 Rebuilding Feature Engineering (Level 3)"
+    print_header "Rebuilding Feature Engineering (Level 3)"
 
     echo -e "${YELLOW}This will:${NC}"
     echo "  1. Stop feature engineering services (cascade)"
@@ -218,7 +218,7 @@ rebuild_feature_engineering() {
     log_info "Step 3: Starting with force recreate..."
     start_feature_engineering true
 
-    log_success "Feature Engineering rebuild complete!"
+    log_success "Feature Engineering rebuild complete"
 }
 
 # Show feature engineering status
@@ -234,9 +234,9 @@ show_feature_engineering_status() {
     echo "Services:"
     for service in $services; do
         if check_service_running "$service"; then
-            echo -e "  ${GREEN}✓${NC} $service"
+            echo -e "  ${GREEN}[OK]${NC} $service"
         else
-            echo -e "  ${RED}✗${NC} $service"
+            echo -e "  ${RED}[FAIL]${NC} $service"
         fi
     done
 
@@ -244,11 +244,11 @@ show_feature_engineering_status() {
     echo "Status: $running_count/$total_count services running"
 
     if [ "$running_count" -eq "$total_count" ]; then
-        echo -e "${GREEN}✓ Feature Engineering is fully operational${NC}"
+        echo -e "${GREEN}[OK] Feature Engineering is running${NC}"
     elif [ "$running_count" -gt 0 ]; then
-        echo -e "${YELLOW}⚠ Feature Engineering is partially running${NC}"
+        echo -e "${YELLOW}[WARN] Feature Engineering is partially running${NC}"
     else
-        echo -e "${RED}✗ Feature Engineering is stopped${NC}"
+        echo -e "${RED}[FAIL] Feature Engineering is stopped${NC}"
     fi
 }
 
@@ -259,11 +259,11 @@ show_feature_engineering_urls() {
     echo "Access your feature engineering services:"
     echo ""
 
-    echo "  📊 Offline Store (MinIO): http://localhost:9001"
+    echo "  Offline Store (MinIO): http://localhost:9001"
     echo "    Path: clinical-mlops/features/offline/"
     echo ""
 
-    echo "  ⚡ Online Store (Redis): localhost:6379"
+    echo "  Online Store (Redis): localhost:6379"
     echo "    Keys: patient:*:features"
     echo ""
 

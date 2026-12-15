@@ -18,7 +18,7 @@ import seaborn as sns
 
 
 class MetricsCalculator:
-    """Calculate comprehensive evaluation metrics."""
+    """Calculate binary classification metrics."""
     
     @staticmethod
     def calculate_all_metrics(

@@ -25,7 +25,7 @@ def create_training_pipeline(
         from kfp import dsl
         from kfp.components import create_component_from_func
     except ImportError:
-        print("KFP not available - using placeholder implementation")
+        print("KFP is unavailable. Pipeline definition skipped.")
         return None
 
     # Import component functions

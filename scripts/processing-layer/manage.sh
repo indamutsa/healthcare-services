@@ -24,26 +24,26 @@ start_data_processing() {
         case "$dependency" in
             0)
                 if ! check_level_running 0; then
-                    echo -e "  ${YELLOW}⚠️  Dependency: Level 0 (Infrastructure) not running${NC}"
-                    echo -e "  ${CYAN}→ Auto-starting Level 0...${NC}"
+                    echo -e "  ${YELLOW}[WARN] Dependency: Level 0 (Infrastructure) not running${NC}"
+                    echo -e "  ${CYAN}-> Auto-starting Level 0...${NC}"
                     echo ""
                     start_infrastructure false
                     echo ""
-                    echo -e "  ${GREEN}✓ Level 0 started${NC}"
+                    echo -e "  ${GREEN}[OK] Level 0 started${NC}"
                 else
-                    echo -e "  ${GREEN}✓ Dependency: Level 0 (Infrastructure) running${NC}"
+                    echo -e "  ${GREEN}[OK] Dependency: Level 0 (Infrastructure) running${NC}"
                 fi
                 ;;
             1)
                 if ! check_level_running 1; then
-                    echo -e "  ${YELLOW}⚠️  Dependency: Level 1 (Data Ingestion) not running${NC}"
-                    echo -e "  ${CYAN}→ Auto-starting Level 1...${NC}"
+                    echo -e "  ${YELLOW}[WARN] Dependency: Level 1 (Data Ingestion) not running${NC}"
+                    echo -e "  ${CYAN}-> Auto-starting Level 1...${NC}"
                     echo ""
                     start_data_ingestion false
                     echo ""
-                    echo -e "  ${GREEN}✓ Level 1 started${NC}"
+                    echo -e "  ${GREEN}[OK] Level 1 started${NC}"
                 else
-                    echo -e "  ${GREEN}✓ Dependency: Level 1 (Data Ingestion) running${NC}"
+                    echo -e "  ${GREEN}[OK] Dependency: Level 1 (Data Ingestion) running${NC}"
                 fi
                 ;;
         esac
@@ -60,9 +60,9 @@ start_data_processing() {
         echo "Level 0 Services:"
         for service in ${LEVEL_SERVICES[0]}; do
             if check_service_running "$service"; then
-                echo -e "  ${GREEN}✓${NC} $service"
+                echo -e "  ${GREEN}[OK]${NC} $service"
             else
-                echo -e "  ${RED}✗${NC} $service"
+                echo -e "  ${RED}[FAIL]${NC} $service"
             fi
         done
 
@@ -70,9 +70,9 @@ start_data_processing() {
         echo "Level 1 Services:"
         for service in ${LEVEL_SERVICES[1]}; do
             if check_service_running "$service"; then
-                echo -e "  ${GREEN}✓${NC} $service"
+                echo -e "  ${GREEN}[OK]${NC} $service"
             else
-                echo -e "  ${RED}✗${NC} $service"
+                echo -e "  ${RED}[FAIL]${NC} $service"
             fi
         done
         echo ""
@@ -86,7 +86,7 @@ start_data_processing() {
         echo "Level 0 Services:"
         for service in ${LEVEL_SERVICES[0]}; do
             if check_service_running "$service"; then
-                echo -e "  ${GREEN}✓${NC} $service"
+                echo -e "  ${GREEN}[OK]${NC} $service"
             fi
         done
 
@@ -94,7 +94,7 @@ start_data_processing() {
         echo "Level 1 Services:"
         for service in ${LEVEL_SERVICES[1]}; do
             if check_service_running "$service"; then
-                echo -e "  ${GREEN}✓${NC} $service"
+                echo -e "  ${GREEN}[OK]${NC} $service"
             fi
         done
 
@@ -102,7 +102,7 @@ start_data_processing() {
         echo "Level 2 Services:"
         for service in ${LEVEL_SERVICES[2]}; do
             if check_service_running "$service"; then
-                echo -e "  ${GREEN}✓${NC} $service"
+                echo -e "  ${GREEN}[OK]${NC} $service"
             fi
         done
         return 0
@@ -113,12 +113,12 @@ start_data_processing() {
     for service in ${LEVEL_SERVICES[2]}; do
         if check_service_running "$service"; then
             if [ "$force_recreate" = true ]; then
-                echo -e "    • $service ${YELLOW}[RESTARTING]${NC}"
+                echo -e "    - $service ${YELLOW}[RESTARTING]${NC}"
             else
-                echo -e "    • $service ${GREEN}[ALREADY RUNNING]${NC}"
+                echo -e "    - $service ${GREEN}[ALREADY RUNNING]${NC}"
             fi
         else
-            echo -e "    • $service ${BLUE}[STARTING]${NC}"
+            echo -e "    - $service ${BLUE}[STARTING]${NC}"
         fi
     done
     echo ""
@@ -127,20 +127,20 @@ start_data_processing() {
     docker_compose_up 2 "$force_recreate"
 
     echo ""
-    echo -e "  ${GREEN}✓ Level 2 started${NC}"
+    echo -e "  ${GREEN}[OK] Level 2 started${NC}"
     echo ""
     echo "Next Steps:"
-    echo "  • View status:    ./pipeline-manager.sh --level 2 -s"
-    echo "  • Follow logs:    ./pipeline-manager.sh --level 2 -l"
-    echo "  • Run health:     ./pipeline-manager.sh --level 2 -h"
+    echo "  - View status:    ./pipeline-manager.sh --level 2 -s"
+    echo "  - Follow logs:    ./pipeline-manager.sh --level 2 -l"
+    echo "  - Run health:     ./pipeline-manager.sh --level 2 -h"
 }
 
-# Stop data processing services (CASCADE STOP: Level 2 → 1 → 0)
+# Stop data processing services (CASCADE STOP: Level 2 -> 1 -> 0)
 stop_data_processing() {
     local remove_volumes=${1:-true}
     local cascade=${2:-true}
 
-    print_header "🔻 Cascade Stop: Level 2 → 1 → 0"
+    print_header "Cascade Stop: Level 2 -> 1 -> 0"
 
     echo -e "${YELLOW}This will stop levels: 2, 1, 0${NC}"
     echo ""
@@ -151,9 +151,9 @@ stop_data_processing() {
         echo "Services to stop:"
         for service in ${LEVEL_SERVICES[2]}; do
             if check_service_running "$service"; then
-                echo -e "  • $service ${RED}[STOPPING]${NC}"
+                echo -e "  - $service ${RED}[STOPPING]${NC}"
             else
-                echo -e "  • $service ${YELLOW}[ALREADY STOPPED]${NC}"
+                echo -e "  - $service ${YELLOW}[ALREADY STOPPED]${NC}"
             fi
         done
         echo ""
@@ -176,7 +176,7 @@ stop_data_processing() {
         echo ""
         stop_data_ingestion "$remove_volumes" "$cascade"
         echo ""
-        log_success "Cascade stop complete (Levels 2 → 0 stopped)"
+        log_success "Cascade stop complete (Levels 2 -> 0 stopped)"
     else
         echo ""
         log_success "Level 2 stopped (no cascade)"
@@ -197,7 +197,7 @@ restart_data_processing() {
 
 # Rebuild data processing services from scratch
 rebuild_data_processing() {
-    print_header "🔄 Rebuilding Data Processing (Level 2)"
+    print_header "Rebuilding Data Processing (Level 2)"
 
     echo -e "${YELLOW}This will:${NC}"
     echo "  1. Stop data processing services (cascade)"
@@ -214,7 +214,7 @@ rebuild_data_processing() {
     log_info "Step 3: Starting with force recreate..."
     start_data_processing true
 
-    log_success "Data Processing rebuild complete!"
+    log_success "Data Processing rebuild complete"
 }
 
 # Show data processing status
@@ -230,9 +230,9 @@ show_data_processing_status() {
     echo "Services:"
     for service in $services; do
         if check_service_running "$service"; then
-            echo -e "  ${GREEN}✓${NC} $service"
+            echo -e "  ${GREEN}[OK]${NC} $service"
         else
-            echo -e "  ${RED}✗${NC} $service"
+            echo -e "  ${RED}[FAIL]${NC} $service"
         fi
     done
 
@@ -240,11 +240,11 @@ show_data_processing_status() {
     echo "Status: $running_count/$total_count services running"
 
     if [ "$running_count" -eq "$total_count" ]; then
-        echo -e "${GREEN}✓ Data Processing is fully operational${NC}"
+        echo -e "${GREEN}[OK] Data Processing is running${NC}"
     elif [ "$running_count" -gt 0 ]; then
-        echo -e "${YELLOW}⚠ Data Processing is partially running${NC}"
+        echo -e "${YELLOW}[WARN] Data Processing is partially running${NC}"
     else
-        echo -e "${RED}✗ Data Processing is stopped${NC}"
+        echo -e "${RED}[FAIL] Data Processing is stopped${NC}"
     fi
 }
 
@@ -256,23 +256,23 @@ show_data_processing_urls() {
     echo ""
 
     if check_service_running "spark-master"; then
-        echo -e "  ${GREEN}✓${NC} Spark Master UI:   http://localhost:8080"
+        echo -e "  ${GREEN}[OK]${NC} Spark Master UI:   http://localhost:8080"
         echo "    Submit jobs or monitor executors"
         echo ""
     fi
 
     if check_service_running "spark-worker"; then
-        echo -e "  ${GREEN}✓${NC} Spark Worker UI:   http://localhost:8081"
+        echo -e "  ${GREEN}[OK]${NC} Spark Worker UI:   http://localhost:8081"
         echo ""
     fi
 
     if check_service_running "spark-streaming"; then
-        echo -e "  ${GREEN}✓${NC} Spark Streaming:  docker logs spark-streaming"
+        echo -e "  ${GREEN}[OK]${NC} Spark Streaming:  docker logs spark-streaming"
         echo ""
     fi
 
     if check_service_running "spark-batch"; then
-        echo -e "  ${GREEN}✓${NC} Spark Batch Job:  docker logs spark-batch"
+        echo -e "  ${GREEN}[OK]${NC} Spark Batch Job:  docker logs spark-batch"
         echo ""
     fi
 

@@ -24,7 +24,7 @@ class PatientContextGenerator:
         self.config = config
         self.context_config = config['feature_groups']['patient_context']
         
-        print(f"✓ Initialized PatientContextGenerator")
+        print(f"[OK] Initialized PatientContextGenerator")
     
     def generate_features(self, df: DataFrame) -> DataFrame:
         """
@@ -43,14 +43,13 @@ class PatientContextGenerator:
         result_df = df
         feature_count = 0
         
-        # Days since enrollment (using first record as proxy)
-        # In production, this would come from enrollment database
+        # Use the row timestamp as a proxy for the enrollment date.
         result_df = result_df.withColumn(
             "days_since_enrollment",
             datediff(current_date(), col("timestamp"))
         )
         feature_count += 1
-        print(f"  ✓ Generated days_since_enrollment")
+        print(f"  [OK] Generated days_since_enrollment")
         
         # Encode trial_arm (if exists)
         if "trial_arm" in df.columns:
@@ -61,7 +60,7 @@ class PatientContextGenerator:
                 .otherwise(-1)
             )
             feature_count += 1
-            print(f"  ✓ Generated trial_arm_encoded")
+            print(f"  [OK] Generated trial_arm_encoded")
         
         # Encode trial_site (if exists) - using hash for simplicity
         if "trial_site" in df.columns:
@@ -70,9 +69,9 @@ class PatientContextGenerator:
                 col("trial_site").cast("int")
             )
             feature_count += 1
-            print(f"  ✓ Generated trial_site_encoded")
+            print(f"  [OK] Generated trial_site_encoded")
         
-        print(f"\n  ✓ Generated {feature_count} context features")
+        print(f"\n  [OK] Generated {feature_count} context features")
         return result_df
     
     def get_feature_names(self) -> List[str]:

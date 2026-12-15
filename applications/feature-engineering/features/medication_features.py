@@ -27,7 +27,7 @@ class MedicationFeatureGenerator:
         self.med_config = config['feature_groups']['medications']
         self.high_risk_drugs = self.med_config['high_risk_drugs']
         
-        print(f"✓ Initialized MedicationFeatureGenerator")
+        print(f"[OK] Initialized MedicationFeatureGenerator")
         print(f"  High-risk drugs: {len(self.high_risk_drugs)}")
     
     def generate_features(self, vitals_df: DataFrame, meds_df: DataFrame) -> DataFrame:
@@ -58,7 +58,7 @@ class MedicationFeatureGenerator:
             .fillna({"current_medication_count": 0})
         
         feature_count += 1
-        print(f"  ✓ Generated current_medication_count")
+        print(f"  [OK] Generated current_medication_count")
         
         # High-risk drug flag
         high_risk_meds = meds_df \
@@ -72,7 +72,7 @@ class MedicationFeatureGenerator:
             .fillna({"high_risk_drug_flag": 0})
         
         feature_count += 1
-        print(f"  ✓ Generated high_risk_drug_flag")
+        print(f"  [OK] Generated high_risk_drug_flag")
         
         # Drug interaction flag (simplified - 2+ high-risk drugs)
         interaction_flag = meds_df \
@@ -90,7 +90,7 @@ class MedicationFeatureGenerator:
             .fillna({"drug_interaction_flag": 0})
         
         feature_count += 1
-        print(f"  ✓ Generated drug_interaction_flag")
+        print(f"  [OK] Generated drug_interaction_flag")
         
         # Days on current medication (most recent med)
         window_spec = Window.partitionBy("patient_id").orderBy(col("timestamp").desc())
@@ -108,9 +108,9 @@ class MedicationFeatureGenerator:
             .fillna({"days_on_current_med": 0})
         
         feature_count += 1
-        print(f"  ✓ Generated days_on_current_med")
+        print(f"  [OK] Generated days_on_current_med")
         
-        print(f"\n  ✓ Generated {feature_count} medication features")
+        print(f"\n  [OK] Generated {feature_count} medication features")
         return result_df
     
     def get_feature_names(self) -> List[str]:

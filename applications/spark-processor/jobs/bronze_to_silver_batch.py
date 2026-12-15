@@ -50,7 +50,7 @@ class BatchProcessor:
             "invalid_records": 0
         }
         
-        print(f"✓ Initialized BatchProcessor")
+        print(f"[OK] Initialized BatchProcessor")
         print(f"  Bronze: {self.bronze_prefix}")
         print(f"  Silver: {self.silver_prefix}")
     
@@ -83,7 +83,7 @@ class BatchProcessor:
         
         # Check if path exists
         if not validate_s3_path(self.spark, input_path):
-            print(f"  ⚠️  No data found, skipping")
+            print(f"  [WARN] No data found, skipping")
             return
         
         try:
@@ -91,10 +91,10 @@ class BatchProcessor:
             df = self.spark.read.json(input_path)
             initial_count = df.count()
             self.stats["records_read"] += initial_count
-            print(f"  ✓ Read {initial_count:,} records")
+            print(f"  [OK] Read {initial_count:,} records")
             
             if initial_count == 0:
-                print(f"  ⚠️  Empty dataset, skipping")
+                print(f"  [WARN] Empty dataset, skipping")
                 return
             
             # Convert timestamp string to proper timestamp
@@ -113,7 +113,7 @@ class BatchProcessor:
             after_dedup = df.count()
             duplicates = initial_count - after_dedup
             self.stats["duplicates_removed"] += duplicates
-            print(f"  ✓ Removed {duplicates:,} duplicates ({after_dedup:,} remaining)")
+            print(f"  [OK] Removed {duplicates:,} duplicates ({after_dedup:,} remaining)")
             
             # Validate
             df = validate_lab_results(df)
@@ -121,7 +121,7 @@ class BatchProcessor:
             self.stats["invalid_records"] += invalid_count
             
             if invalid_count > 0:
-                print(f"  ⚠️  Found {invalid_count:,} invalid records")
+                print(f"  [WARN] Found {invalid_count:,} invalid records")
                 print("\n  Sample invalid records:")
                 df.filter(~col("is_valid")) \
                   .select("patient_id", "timestamp", "test_name", "value", "validation_failure") \
@@ -144,14 +144,14 @@ class BatchProcessor:
             
             final_count = df.count()
             self.stats["records_written"] += final_count
-            print(f"  ✓ Wrote {final_count:,} records to: {output_path}")
+            print(f"  [OK] Wrote {final_count:,} records to: {output_path}")
             
-            # Calculate data quality score
+            # Calculate the share of input records retained.
             quality_score = (final_count / initial_count) * 100 if initial_count > 0 else 0
-            print(f"  📊 Data quality: {quality_score:.1f}%")
+            print(f"  [INFO] Input records retained: {quality_score:.1f}%")
             
         except Exception as e:
-            print(f"  ✗ Error processing lab results: {e}")
+            print(f"  [FAIL] Error processing lab results: {e}")
             raise
     
     def process_medications(self, date: str, hour: str = None):
@@ -183,7 +183,7 @@ class BatchProcessor:
         
         # Check if path exists
         if not validate_s3_path(self.spark, input_path):
-            print(f"  ⚠️  No data found, skipping")
+            print(f"  [WARN] No data found, skipping")
             return
         
         try:
@@ -191,10 +191,10 @@ class BatchProcessor:
             df = self.spark.read.json(input_path)
             initial_count = df.count()
             self.stats["records_read"] += initial_count
-            print(f"  ✓ Read {initial_count:,} records")
+            print(f"  [OK] Read {initial_count:,} records")
             
             if initial_count == 0:
-                print(f"  ⚠️  Empty dataset, skipping")
+                print(f"  [WARN] Empty dataset, skipping")
                 return
             
             # Convert timestamp
@@ -211,7 +211,7 @@ class BatchProcessor:
             after_dedup = df.count()
             duplicates = initial_count - after_dedup
             self.stats["duplicates_removed"] += duplicates
-            print(f"  ✓ Removed {duplicates:,} duplicates ({after_dedup:,} remaining)")
+            print(f"  [OK] Removed {duplicates:,} duplicates ({after_dedup:,} remaining)")
             
             # Validate
             df = validate_medications(df)
@@ -219,7 +219,7 @@ class BatchProcessor:
             self.stats["invalid_records"] += invalid_count
             
             if invalid_count > 0:
-                print(f"  ⚠️  Found {invalid_count:,} invalid records")
+                print(f"  [WARN] Found {invalid_count:,} invalid records")
             
             # Keep only valid
             df = df.filter(col("is_valid")).drop("is_valid", "validation_failure")
@@ -238,14 +238,14 @@ class BatchProcessor:
             
             final_count = df.count()
             self.stats["records_written"] += final_count
-            print(f"  ✓ Wrote {final_count:,} records to: {output_path}")
+            print(f"  [OK] Wrote {final_count:,} records to: {output_path}")
             
-            # Calculate data quality score
+            # Calculate the share of input records retained.
             quality_score = (final_count / initial_count) * 100 if initial_count > 0 else 0
-            print(f"  📊 Data quality: {quality_score:.1f}%")
+            print(f"  [INFO] Input records retained: {quality_score:.1f}%")
             
         except Exception as e:
-            print(f"  ✗ Error processing medications: {e}")
+            print(f"  [FAIL] Error processing medications: {e}")
             raise
     
     def process_all(self, date: str, hour: str = None):
@@ -329,7 +329,7 @@ def main():
             processor.process_all(date_str, hour_str)
             processed_hours += 1
         except Exception as e:
-            print(f"✗ Failed to process {date_str} hour {hour_str}: {e}")
+            print(f"[FAIL] Failed to process {date_str} hour {hour_str}: {e}")
             # Continue to next hour instead of failing completely
             continue
         
@@ -349,7 +349,7 @@ def main():
     
     # Cleanup
     spark.stop()
-    print("✅ Batch processing complete!")
+    print("[OK] Batch processing complete")
 
 
 if __name__ == "__main__":

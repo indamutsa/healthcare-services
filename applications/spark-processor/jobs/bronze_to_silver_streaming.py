@@ -79,7 +79,7 @@ class StreamingProcessor:
         self.silver_prefix = f"s3a://{s3_bucket}/processed"
         self.checkpoint_base = f"s3a://{s3_bucket}/checkpoints"
         
-        print(f"✓ Initialized StreamingProcessor")
+        print(f"[OK] Initialized StreamingProcessor")
         print(f"  Kafka: {kafka_bootstrap_servers}")
         print(f"  Output: {self.silver_prefix}")
         print(f"  Checkpoints: {self.checkpoint_base}")
@@ -171,7 +171,7 @@ class StreamingProcessor:
             .trigger(processingTime="10 seconds") \
             .start()
         
-        print(f"✓ Vitals stream started")
+        print(f"[OK] Vitals stream started")
         print(f"  Output: {self.silver_prefix}/patient_vitals_stream/")
         print(f"  Checkpoint: {self.checkpoint_base}/vitals_parquet")
         print(f"  Trigger: Every 10 seconds")
@@ -228,7 +228,7 @@ class StreamingProcessor:
             .trigger(processingTime="5 seconds") \
             .start()
         
-        print(f"✓ Adverse events stream started")
+        print(f"[OK] Adverse events stream started")
         print(f"  Output: {self.silver_prefix}/adverse_events_stream/")
         print(f"  Trigger: Every 5 seconds (critical data)")
         
@@ -291,7 +291,7 @@ class StreamingProcessor:
             .trigger(processingTime="30 seconds") \
             .start()
         
-        print("✓ Console monitoring started")
+        print("[OK] Console monitoring started")
         print("  Window: 30 seconds")
         print("  Metrics: count, avg HR, avg BP, temperature, SpO2")
         
@@ -313,7 +313,7 @@ class StreamingProcessor:
         queries.extend(self.start_monitoring_console())
         
         print("\n" + "="*60)
-        print("✅ All streams running")
+        print("[OK] All streams running")
         print("="*60)
         print("Press Ctrl+C to stop gracefully")
         print("Monitor progress in console output above")
@@ -324,10 +324,10 @@ class StreamingProcessor:
         try:
             self.spark.streams.awaitAnyTermination()
         except KeyboardInterrupt:
-            print("\n⏸️  Stopping streams...")
+            print("\n[INFO] Stopping streams...")
             for query in queries:
                 query.stop()
-            print("✅ All streams stopped gracefully")
+            print("[OK] All streams stopped gracefully")
 
 
 # ============================================================================
@@ -361,7 +361,7 @@ def main():
     
     # Cleanup
     spark.stop()
-    print("\n✅ Streaming processor terminated")
+    print("\n[OK] Streaming processor terminated")
 
 
 if __name__ == "__main__":

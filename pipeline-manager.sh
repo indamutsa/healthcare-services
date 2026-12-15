@@ -80,7 +80,7 @@ ${GREEN}Usage:${NC}
 
 ${GREEN}Management Commands (Mutually Exclusive):${NC}
   --start               Start level services
-  --stop                Stop services and remove volumes (data loss!)
+  --stop                Stop services and remove volumes (data loss)
   --restart-rebuild     Rebuild and restart services
   --clean               Full cleanup with cascading to dependencies (interactive confirmation)
 
@@ -161,10 +161,10 @@ ${GREEN}Level-Specific Commands:${NC}
     $0 --stop --level 9              Stop the AI Assistant services and keep their volumes
 
 ${YELLOW}Command Rules:${NC}
-  • Only ONE management command per execution
-  • Information commands can be combined with management commands (except --clean)
-  • Example: --start -vhs ✓  |  --start --stop ✗
-  • Note: --clean skips information commands (cleanup is final operation)
+  - Only ONE management command per execution
+  - Information commands can be combined with management commands (except --clean)
+  - Example: --start -vhs [OK]  |  --start --stop [FAIL]
+  - Note: --clean skips information commands (cleanup is final operation)
 
 ${CYAN}Available Levels:${NC}
   Level 0: MinIO, PostgreSQL, Redis, Kafka, Zookeeper
@@ -688,22 +688,22 @@ main() {
             esac
             ;;
         clean)
-            print_header "🧹 Full Cleanup - Level $TARGET_LEVEL"
+            print_header "Full Cleanup - Level $TARGET_LEVEL"
             
             # Get all levels to clean (target level + dependencies)
             local clean_levels=()
             mapfile -t clean_levels < <(resolve_level_hierarchy "$TARGET_LEVEL")
             
-            echo -e "${RED}⚠️  DESTRUCTIVE OPERATION - This will permanently delete:${NC}"
+            echo -e "${RED}[WARN] DESTRUCTIVE OPERATION - This will permanently delete:${NC}"
             echo ""
             echo -e "${YELLOW}For Level $TARGET_LEVEL and all dependencies (${clean_levels[*]}):${NC}"
-            echo "  • All running and stopped containers"
-            echo "  • All named volumes (data will be lost)"
-            echo "  • All custom networks"
-            echo "  • All project-specific Docker images"
-            echo "  • All dangling images"
+            echo "  - All running and stopped containers"
+            echo "  - All named volumes (data will be lost)"
+            echo "  - All custom networks"
+            echo "  - All project-specific Docker images"
+            echo "  - All dangling images"
             echo ""
-            echo -e "${RED}This action cannot be undone!${NC}"
+            echo -e "${RED}This action cannot be undone${NC}"
             echo ""
             read -p "Type 'yes' to confirm complete cleanup: " confirm
                 if [ "$confirm" = "yes" ]; then
@@ -712,72 +712,72 @@ main() {
                     for ((i=${#clean_levels[@]}-1; i>=0; i--)); do
                         reversed_levels+=("${clean_levels[i]}")
                     done
-                    log_info "Performing comprehensive cleanup for levels: ${reversed_levels[*]}"
+                    log_info "Performing full cleanup for levels: ${reversed_levels[*]}"
                     echo ""
 
                     # Clean each level in reverse order (from highest to lowest)
                     for level in "${reversed_levels[@]}"; do
                         echo ""
-                        echo "🧹 Cleaning Level $level..."
+                        echo "Cleaning Level $level..."
                         
                         # Step 1: Stop containers for this level
-                        echo "  🛑 Stopping containers..."
+                        echo "  Stopping containers..."
                         docker compose stop --level $level 2>/dev/null || true
                         
                         # Step 2: Remove containers for this level
-                        echo "  🗑️  Removing containers..."
+                        echo "  Removing containers..."
                         docker compose rm -f --level $level 2>/dev/null || true
                         
                         # Step 3: Remove volumes for this level
-                        echo "  💾 Removing volumes..."
+                        echo "  Removing volumes..."
                         docker compose down -v --level $level 2>/dev/null || true
                         
                         # Step 4: Remove networks for this level
-                        echo "  🌐 Removing networks..."
+                        echo "  Removing networks..."
                         docker compose down --remove-orphans --level $level 2>/dev/null || true
                     done
                     
                     # Final cleanup of any remaining resources
                     echo ""
-                    echo "🧹 Final cleanup of remaining resources..."
+                    echo "Final cleanup of remaining resources..."
                     
                     # Remove any remaining project containers
                     remaining_containers=$(docker ps -aq --filter "label=com.docker.compose.project=clinical-trials" 2>/dev/null || true)
                     if [ -n "$remaining_containers" ]; then
-                        echo "  🗑️  Removing remaining containers..."
+                        echo "  Removing remaining containers..."
                         docker rm -f $remaining_containers 2>/dev/null || true
                     fi
                     
                     # Remove any remaining project volumes
                     remaining_volumes=$(docker volume ls -q --filter "label=com.docker.compose.project=clinical-trials" 2>/dev/null || true)
                     if [ -n "$remaining_volumes" ]; then
-                        echo "  💾 Removing remaining volumes..."
+                        echo "  Removing remaining volumes..."
                         docker volume rm -f $remaining_volumes 2>/dev/null || true
                     fi
                     
                     # Remove any remaining project networks
                     remaining_networks=$(docker network ls -q --filter "label=com.docker.compose.project=clinical-trials" 2>/dev/null || true)
                     if [ -n "$remaining_networks" ]; then
-                        echo "  🌐 Removing remaining networks..."
+                        echo "  Removing remaining networks..."
                         docker network rm $remaining_networks 2>/dev/null || true
                     fi
                     
                     # Remove project-specific images
-                    echo "  📦 Removing project-specific images..."
+                    echo "  Removing project-specific images..."
                     project_images=$(docker images --format "{{.Repository}}:{{.Tag}}" | grep "clinical-trials" 2>/dev/null || true)
                     if [ -n "$project_images" ]; then
                         echo "$project_images" | xargs -r docker rmi -f 2>/dev/null || true
                     fi
                     
                     # Remove dangling images
-                    echo "  🧹 Removing dangling images..."
+                    echo "  Removing dangling images..."
                     dangling_images=$(docker images -f "dangling=true" -q 2>/dev/null || true)
                     if [ -n "$dangling_images" ]; then
                         docker rmi -f $dangling_images 2>/dev/null || true
                     fi
 
                     echo ""
-                    echo "✅ Cleanup completed!"
+                    echo "[OK] Cleanup completed"
             else
                 log_warning "Cleanup cancelled"
             fi
@@ -879,9 +879,9 @@ main() {
             echo ""
             log_info "Querying offline feature store..."
             if [ -n "$QUERY_OFFLINE_DATE" ]; then
-                python3 "${FEATURE_ENGINEERING_DIR}/query_features.sh" offline "$QUERY_OFFLINE_DATE"
+                python3 "${FEATURE_ENGINEERING_DIR}/query_features.py" offline "$QUERY_OFFLINE_DATE"
             else
-                python3 "${FEATURE_ENGINEERING_DIR}/query_features.sh" offline
+                python3 "${FEATURE_ENGINEERING_DIR}/query_features.py" offline
             fi
         fi
 
@@ -889,9 +889,9 @@ main() {
             echo ""
             log_info "Querying online feature store..."
             if [ -n "$QUERY_ONLINE_PATIENT" ]; then
-                python3 "${FEATURE_ENGINEERING_DIR}/query_features.sh" online "$QUERY_ONLINE_PATIENT"
+                python3 "${FEATURE_ENGINEERING_DIR}/query_features.py" online "$QUERY_ONLINE_PATIENT"
             else
-                python3 "${FEATURE_ENGINEERING_DIR}/query_features.sh" online
+                python3 "${FEATURE_ENGINEERING_DIR}/query_features.py" online
             fi
         fi
         fi
@@ -940,11 +940,11 @@ main() {
     if [ -n "$ACTION" ]; then
         echo ""
         echo -e "${CYAN}Next Steps:${NC}"
-        echo "  • Check status:  $0 -s --level $TARGET_LEVEL"
-        echo "  • Health check:  $0 -h --level $TARGET_LEVEL"
-        echo "  • View logs:     $0 -l --level $TARGET_LEVEL"
-        echo "  • Visualize:     $0 -v --level $TARGET_LEVEL"
-        echo "  • Debug:         $0 --debug-level 2 --level $TARGET_LEVEL"
+        echo "  - Check status:  $0 -s --level $TARGET_LEVEL"
+        echo "  - Health check:  $0 -h --level $TARGET_LEVEL"
+        echo "  - View logs:     $0 -l --level $TARGET_LEVEL"
+        echo "  - Visualize:     $0 -v --level $TARGET_LEVEL"
+        echo "  - Debug:         $0 --debug-level 2 --level $TARGET_LEVEL"
         echo ""
     fi
 

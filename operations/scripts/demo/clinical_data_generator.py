@@ -329,19 +329,19 @@ class ClinicalDataSender:
             )
             
             if response.status_code == 200:
-                logger.info(f"✅ Successfully sent {payload.message_id} - "
+                logger.info(f"Successfully sent {payload.message_id} - "
                           f"Type: {self._get_data_type(payload)}")
                 return True
             else:
-                logger.error(f"❌ Failed to send {payload.message_id} - "
+                logger.error(f"Failed to send {payload.message_id} - "
                            f"Status: {response.status_code}, Response: {response.text}")
                 return False
                 
         except requests.exceptions.RequestException as e:
-            logger.error(f"❌ Network error sending {payload.message_id}: {e}")
+            logger.error(f"Network error sending {payload.message_id}: {e}")
             return False
         except Exception as e:
-            logger.error(f"❌ Unexpected error sending {payload.message_id}: {e}")
+            logger.error(f"Unexpected error sending {payload.message_id}: {e}")
             return False
     
     def _serialize_payload(self, payload: ClinicalDataPayload) -> Dict:
@@ -405,15 +405,15 @@ def main():
     generator = ClinicalDataGenerator()
     sender = ClinicalDataSender(args.endpoint)
     
-    logger.info(f"🏥 Starting Clinical Data Generator")
-    logger.info(f"📡 Endpoint: {args.endpoint}")
+    logger.info("Starting Clinical Data Generator")
+    logger.info(f"Endpoint: {args.endpoint}")
     if args.mode == 'random':
-        logger.info(f"⏱️  Interval (random): {min_interval}-{max_interval} seconds")
+        logger.info(f"Interval (random): {min_interval}-{max_interval} seconds")
     else:
-        logger.info(f"⏱️  Interval (fixed): {min_interval} seconds")
-    logger.info(f"📊 Messages: {'infinite' if args.count == 0 else args.count}")
+        logger.info(f"Interval (fixed): {min_interval} seconds")
+    logger.info(f"Messages: {'infinite' if args.count == 0 else args.count}")
     if args.data_type != 'random':
-        logger.info(f"🔧 Forcing data type: {args.data_type}")
+        logger.info(f"Forcing data type: {args.data_type}")
     
     message_count = 0
     success_count = 0
@@ -448,7 +448,7 @@ def main():
             # Log progress every 10 messages
             if message_count % 10 == 0:
                 success_rate = (success_count / message_count) * 100
-                logger.info(f"📈 Progress: {message_count} sent, "
+                logger.info(f"Progress: {message_count} sent, "
                           f"{success_rate:.1f}% success rate")
             
             # Wait for random interval
@@ -457,18 +457,18 @@ def main():
                     wait_time = random.uniform(min_interval, max_interval)
                 else:
                     wait_time = min_interval
-                logger.debug(f"⏳ Waiting {wait_time} seconds...")
+                logger.debug(f"Waiting {wait_time} seconds...")
                 time.sleep(wait_time)
     
     except KeyboardInterrupt:
-        logger.info("\n🛑 Stopped by user")
+        logger.info("\nStopped by user")
     
     except Exception as e:
-        logger.error(f"💥 Unexpected error: {e}")
+        logger.error(f"Unexpected error: {e}")
     
     finally:
         success_rate = (success_count / message_count) * 100 if message_count > 0 else 0
-        logger.info(f"\n📊 Final Statistics:")
+        logger.info("\nFinal Statistics:")
         logger.info(f"   Total messages: {message_count}")
         logger.info(f"   Successful: {success_count}")
         logger.info(f"   Success rate: {success_rate:.1f}%")

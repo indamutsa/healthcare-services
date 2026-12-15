@@ -49,7 +49,7 @@ class DataPreprocessor:
         # Drop non-numeric columns that can't be processed
         non_numeric_cols = X_train.select_dtypes(exclude=['number']).columns
         if len(non_numeric_cols) > 0:
-            print(f"⚠ Dropping non-numeric columns: {list(non_numeric_cols)}")
+            print(f"[WARN] Dropping non-numeric columns: {list(non_numeric_cols)}")
             X_train = X_train.drop(columns=non_numeric_cols)
             X_val = X_val.drop(columns=non_numeric_cols)
             X_test = X_test.drop(columns=non_numeric_cols)
@@ -66,7 +66,7 @@ class DataPreprocessor:
         X_val = self._scale_features(X_val, fit=False)
         X_test = self._scale_features(X_test, fit=False)
         
-        print(f"✓ Preprocessing completed")
+        print(f"[OK] Preprocessing completed")
         print(f"  Final shape: {X_train.shape}")
         
         return X_train, X_val, X_test
@@ -97,7 +97,7 @@ class DataPreprocessor:
         X_val = self._scale_features(X_val, fit=False)
         X_test = self._scale_features(X_test, fit=False)
         
-        print(f"✓ Preprocessing completed")
+        print(f"[OK] Preprocessing completed")
         print(f"  Final shape: {X_train.shape}")
         
         return X_train, X_val, X_test
@@ -129,7 +129,7 @@ class DataPreprocessor:
                 )
             else:
                 X_numeric = X[numeric_cols]
-            print(f"✓ Missing values handled (strategy: {strategy})")
+            print(f"[OK] Missing values handled (strategy: {strategy})")
         else:
             # Only impute numeric columns that have at least some valid values
             valid_numeric_cols = []
@@ -180,7 +180,7 @@ class DataPreprocessor:
                 columns=numeric_cols,
                 index=X.index
             )
-            print(f"✓ Features scaled (scaler: {scaler_type})")
+            print(f"[OK] Features scaled (scaler: {scaler_type})")
         else:
             # Only scale numeric columns
             X_numeric = pd.DataFrame(
@@ -202,7 +202,7 @@ class DataPreprocessor:
             'feature_names': self.feature_names,
             'config': self.config
         }, path)
-        print(f"✓ Preprocessor saved to: {path}")
+        print(f"[OK] Preprocessor saved to: {path}")
     
     def load(self, path: str):
         """Load preprocessor from disk."""
@@ -211,4 +211,4 @@ class DataPreprocessor:
         self.scaler = obj['scaler']
         self.feature_names = obj['feature_names']
         self.config = obj['config']
-        print(f"✓ Preprocessor loaded from: {path}")
+        print(f"[OK] Preprocessor loaded from: {path}")

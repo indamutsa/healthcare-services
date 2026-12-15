@@ -23,14 +23,14 @@ start_data_ingestion() {
 
     # Check dependencies (Level 0)
     if ! check_level_running 0; then
-        echo -e "  ${YELLOW}⚠️  Dependency: Level 0 (Infrastructure) not running${NC}"
-        echo -e "  ${CYAN}→ Auto-starting Level 0...${NC}"
+        echo -e "  ${YELLOW}[WARN] Dependency: Level 0 (Infrastructure) not running${NC}"
+        echo -e "  ${CYAN}-> Auto-starting Level 0...${NC}"
         echo ""
         start_infrastructure false
         echo ""
-        echo -e "  ${GREEN}✓ Level 0 started${NC}"
+        echo -e "  ${GREEN}[OK] Level 0 started${NC}"
     else
-        echo -e "  ${GREEN}✓ Dependency: Level 0 (Infrastructure) running${NC}"
+        echo -e "  ${GREEN}[OK] Dependency: Level 0 (Infrastructure) running${NC}"
     fi
     echo ""
 
@@ -43,7 +43,7 @@ start_data_ingestion() {
         echo "Level 0 Services:"
         for service in ${LEVEL_SERVICES[0]}; do
             if check_service_running "$service"; then
-                echo -e "  ${GREEN}✓${NC} $service"
+                echo -e "  ${GREEN}[OK]${NC} $service"
             fi
         done
 
@@ -53,7 +53,7 @@ start_data_ingestion() {
         echo "Level 1 Services:"
         for service in ${LEVEL_SERVICES[1]}; do
             if check_service_running "$service"; then
-                echo -e "  ${GREEN}✓${NC} $service"
+                echo -e "  ${GREEN}[OK]${NC} $service"
             fi
         done
         return 0
@@ -64,12 +64,12 @@ start_data_ingestion() {
     for service in ${LEVEL_SERVICES[1]}; do
         if check_service_running "$service"; then
             if [ "$force_recreate" = true ]; then
-                echo -e "    • $service ${YELLOW}[RESTARTING]${NC}"
+                echo -e "    - $service ${YELLOW}[RESTARTING]${NC}"
             else
-                echo -e "    • $service ${GREEN}[ALREADY RUNNING]${NC}"
+                echo -e "    - $service ${GREEN}[ALREADY RUNNING]${NC}"
             fi
         else
-            echo -e "    • $service ${BLUE}[STARTING]${NC}"
+            echo -e "    - $service ${BLUE}[STARTING]${NC}"
         fi
     done
     echo ""
@@ -78,20 +78,20 @@ start_data_ingestion() {
     docker_compose_up 1 "$force_recreate"
 
     echo ""
-    echo -e "  ${GREEN}✓ Level 1 started${NC}"
+    echo -e "  ${GREEN}[OK] Level 1 started${NC}"
     echo ""
     echo "Next Steps:"
-    echo "  • View status:    ./pipeline-manager.sh --summary --level 1"
-    echo "  • Follow logs:    ./pipeline-manager.sh --logs --level 1"
-    echo "  • Check services: docker ps"
+    echo "  - View status:    ./pipeline-manager.sh --summary --level 1"
+    echo "  - Follow logs:    ./pipeline-manager.sh --logs --level 1"
+    echo "  - Check services: docker ps"
 }
 
-# Stop data ingestion services (CASCADE STOP: stops Level 1 → 0)
+# Stop data ingestion services (CASCADE STOP: stops Level 1 -> 0)
 stop_data_ingestion() {
     local remove_volumes=${1:-true}
     local cascade=${2:-true}
 
-    print_header "🔻 Cascade Stop: Level 1 → 0"
+    print_header "Cascade Stop: Level 1 -> 0"
 
     echo -e "${YELLOW}This will stop levels: 1, 0${NC}"
     echo ""
@@ -104,9 +104,9 @@ stop_data_ingestion() {
         echo "Services to stop:"
         for service in ${LEVEL_SERVICES[1]}; do
             if check_service_running "$service"; then
-                echo -e "  • $service ${RED}[STOPPING]${NC}"
+                echo -e "  - $service ${RED}[STOPPING]${NC}"
             else
-                echo -e "  • $service ${YELLOW}[ALREADY STOPPED]${NC}"
+                echo -e "  - $service ${YELLOW}[ALREADY STOPPED]${NC}"
             fi
         done
         echo ""
@@ -130,7 +130,7 @@ stop_data_ingestion() {
         echo ""
         stop_infrastructure "$remove_volumes" "$cascade"
         echo ""
-        log_success "Cascade stop complete (Levels 1 → 0 stopped)"
+        log_success "Cascade stop complete (Levels 1 -> 0 stopped)"
     else
         echo ""
         log_success "Level 1 stopped (no cascade)"
@@ -151,7 +151,7 @@ restart_data_ingestion() {
 
 # Rebuild data ingestion from scratch
 rebuild_data_ingestion() {
-    print_header "= Rebuilding Data Ingestion (Level 1)"
+    print_header "Rebuilding Data Ingestion (Level 1)"
 
     echo -e "${YELLOW}This will:${NC}"
     echo "  1. Stop data ingestion services"
@@ -171,7 +171,7 @@ rebuild_data_ingestion() {
     log_info "Step 3: Starting with force recreate..."
     start_data_ingestion true
 
-    log_success "Data Ingestion rebuild complete!"
+    log_success "Data Ingestion rebuild complete"
 }
 
 # Show data ingestion status
@@ -185,9 +185,9 @@ show_data_ingestion_status() {
     echo "Services:"
     for service in $services; do
         if check_service_running "$service"; then
-            echo -e "  ${GREEN}${NC} $service"
+            echo -e "  ${GREEN}[OK]${NC} $service"
         else
-            echo -e "  ${RED}${NC} $service"
+            echo -e "  ${RED}[FAIL]${NC} $service"
         fi
     done
 
@@ -195,11 +195,11 @@ show_data_ingestion_status() {
     echo "Status: $running_count/$total_count services running"
 
     if [ "$running_count" -eq "$total_count" ]; then
-        echo -e "${GREEN} Data Ingestion is fully operational${NC}"
+        echo -e "${GREEN}[OK] Data Ingestion is running${NC}"
     elif [ "$running_count" -gt 0 ]; then
-        echo -e "${YELLOW}� Data Ingestion is partially running${NC}"
+        echo -e "${YELLOW}[WARN] Data Ingestion is partially running${NC}"
     else
-        echo -e "${RED} Data Ingestion is stopped${NC}"
+        echo -e "${RED}[FAIL] Data Ingestion is stopped${NC}"
     fi
 }
 
@@ -211,19 +211,19 @@ show_data_ingestion_urls() {
     echo ""
 
     if check_service_running "clinical-data-gateway"; then
-        echo -e "  ${GREEN}${NC} Clinical Data Gateway:  http://localhost:8082"
+        echo -e "  ${GREEN}[OK]${NC} Clinical Data Gateway:  http://localhost:8082"
         echo "    POST /api/clinical/data"
         echo ""
     fi
 
     if check_service_running "lab-results-processor"; then
-        echo -e "  ${GREEN}${NC} Lab Results Processor:  http://localhost:8083"
+        echo -e "  ${GREEN}[OK]${NC} Lab Results Processor:  http://localhost:8083"
         echo "    Health: /actuator/health"
         echo ""
     fi
 
     if check_service_running "clinical-mq"; then
-        echo -e "  ${GREEN}${NC} IBM MQ Console:         https://localhost:9443"
+        echo -e "  ${GREEN}[OK]${NC} IBM MQ Console:         https://localhost:9443"
         echo "    Username: admin"
         echo "    Password: (check MQ_ADMIN_PASSWORD)"
         echo ""
@@ -256,7 +256,7 @@ show_data_ingestion_stats() {
                 --broker-list localhost:9092 \
                 --topic "$topic" \
                 --time -1 2>/dev/null | awk -F: '{sum += $3} END {print sum}' || echo "0")
-            echo "  • $topic: $count messages"
+            echo "  - $topic: $count messages"
         done
     fi
 }

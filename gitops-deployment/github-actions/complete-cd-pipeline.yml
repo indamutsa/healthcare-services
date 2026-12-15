@@ -270,13 +270,13 @@ jobs:
           echo "Success rate: $SUCCESS_RATE"
           
           if (( $(echo "$SUCCESS_RATE >= 0.95" | bc -l) )); then
-            echo "✅ Canary is healthy, promoting..."
+            echo "[OK] Canary is healthy, promoting..."
             kubectl argo rollouts promote clinical-gateway-bluegreen -n clinical-mlops
             break
           fi
           
           if (( $(echo "$SUCCESS_RATE < 0.90" | bc -l) )); then
-            echo "❌ Canary is unhealthy, rolling back..."
+            echo "[FAIL] Canary is unhealthy, rolling back..."
             kubectl argo rollouts abort clinical-gateway-bluegreen -n clinical-mlops
             exit 1
           fi
@@ -344,7 +344,7 @@ jobs:
       run: |
         HIGH_VULNS=$(cat trivy-results.sarif | jq '.runs[0].results | map(select(.level == "error")) | length')
         if [ "$HIGH_VULNS" -gt 0 ]; then
-          echo "❌ Found $HIGH_VULNS high severity vulnerabilities"
+          echo "[FAIL] Found $HIGH_VULNS high severity vulnerabilities"
           exit 1
         fi
 

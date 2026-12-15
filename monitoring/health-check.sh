@@ -41,16 +41,16 @@ print_status() {
     
     case $status in
         "SUCCESS")
-            echo -e "${GREEN}✅ ${message}${NC}"
+            echo -e "${GREEN}[OK] ${message}${NC}"
             ;;
         "WARNING")
-            echo -e "${YELLOW}⚠️  ${message}${NC}"
+            echo -e "${YELLOW}[WARN] ${message}${NC}"
             ;;
         "ERROR")
-            echo -e "${RED}❌ ${message}${NC}"
+            echo -e "${RED}[FAIL] ${message}${NC}"
             ;;
         "INFO")
-            echo -e "${BLUE}ℹ️  ${message}${NC}"
+            echo -e "${BLUE}[INFO] ${message}${NC}"
             ;;
     esac
 }
@@ -182,7 +182,7 @@ check_service() {
 
 # Function to check resource usage
 check_resources() {
-    echo -e "\n${BLUE}📊 Resource Usage Summary:${NC}"
+    echo -e "\n${BLUE}Resource Usage Summary:${NC}"
     
     # Container resource usage
     docker stats --no-stream --format "table {{.Name}}\t{{.CPUPerc}}\t{{.MemUsage}}\t{{.MemPerc}}" | \
@@ -195,9 +195,9 @@ check_resources() {
             mem_perc=$(echo "$line" | awk '{print $4}' | sed 's/%//')
             
             if (( $(echo "$cpu_perc > 80" | bc -l) )); then
-                echo -e "${RED}$line ⚠️ HIGH CPU${NC}"
+                echo -e "${RED}$line [WARN] HIGH CPU${NC}"
             elif (( $(echo "$mem_perc > 80" | bc -l) )); then
-                echo -e "${RED}$line ⚠️ HIGH MEMORY${NC}"
+                echo -e "${RED}$line [WARN] HIGH MEMORY${NC}"
             else
                 echo "$line"
             fi
@@ -205,14 +205,14 @@ check_resources() {
     done
     
     # System resources
-    echo -e "\n${BLUE}💻 System Resources:${NC}"
+    echo -e "\n${BLUE}System Resources:${NC}"
     echo "Memory: $(free -h | awk 'NR==2{print $3"/"$2 " (" $5 ")"}')"
     echo "Disk: $(df -h / | awk 'NR==2{print $3"/"$2 " (" $5 ")"}')"
 }
 
 # Function to check network connectivity
 check_network() {
-    echo -e "\n${BLUE}🌐 Network Connectivity:${NC}"
+    echo -e "\n${BLUE}Network Connectivity:${NC}"
     
     # Check internal network
     if docker network inspect clinical-trials-service_mlops-network > /dev/null 2>&1; then
@@ -234,7 +234,7 @@ check_network() {
 
 # Function to check data flow
 check_data_flow() {
-    echo -e "\n${BLUE}📈 Data Flow Status:${NC}"
+    echo -e "\n${BLUE}Data Flow Status:${NC}"
     
     # Check Kafka topics
     if docker ps | grep -q kafka; then
@@ -263,7 +263,7 @@ check_data_flow() {
 
 # Main execution
 main() {
-    echo -e "${BLUE}🚀 Clinical Trials Service Health Check${NC}"
+    echo -e "${BLUE}Clinical Trials Service Health Check${NC}"
     echo "=========================================="
     echo "Timestamp: $(date)"
     
@@ -282,11 +282,11 @@ main() {
     # Service checks
     if [[ -n "$SERVICE" ]]; then
         # Check specific service
-        echo -e "\n${BLUE}🔍 Checking service: $SERVICE${NC}"
+        echo -e "\n${BLUE}Checking service: $SERVICE${NC}"
         check_service "$SERVICE"
     else
         # Check all services
-        echo -e "\n${BLUE}🔍 Service Status:${NC}"
+        echo -e "\n${BLUE}Service Status:${NC}"
         
         services=(
             "clinical-gateway"
@@ -313,9 +313,9 @@ main() {
         done
         
         # Summary
-        echo -e "\n${BLUE}📋 Summary:${NC}"
+        echo -e "\n${BLUE}Summary:${NC}"
         if [[ ${#failed_services[@]} -eq 0 ]]; then
-            print_status "SUCCESS" "All services are healthy!"
+            print_status "SUCCESS" "All services are healthy"
         else
             print_status "ERROR" "Failed services: ${failed_services[*]}"
         fi
@@ -326,7 +326,7 @@ main() {
     check_network
     check_data_flow
     
-    echo -e "\n${GREEN}✅ Health check completed at $(date)${NC}"
+    echo -e "\n${GREEN}[OK] Health check completed at $(date)${NC}"
 }
 
 # Run main function

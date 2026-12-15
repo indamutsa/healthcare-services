@@ -25,7 +25,7 @@ def evaluate_model(
     import json
     from collections import namedtuple
 
-    print(f"Evaluating model: {model_path}")
+    print(f"Simulating model evaluation: {model_path}")
     print(f"Test data: {test_data_path}")
 
     # Placeholder evaluation logic
@@ -47,8 +47,8 @@ def evaluate_model(
     threshold = 0.80
     passed_threshold = metrics["accuracy"] >= threshold
 
-    print(f"Evaluation complete")
-    print(f"Metrics: {json.dumps(metrics, indent=2)}")
+    print(f"Evaluation simulation complete")
+    print(f"Sample metrics: {json.dumps(metrics, indent=2)}")
     print(f"Passed threshold ({threshold}): {passed_threshold}")
 
     outputs = namedtuple('Outputs', ['metrics', 'passed_threshold'])
@@ -60,4 +60,4 @@ if __name__ == '__main__':
         model_path="/models/clinical_model.pkl",
         test_data_path="/data/test.parquet"
     )
-    print(f"Evaluation complete: {result}")
+    print(f"Evaluation simulation complete: {result}")

@@ -72,7 +72,7 @@ class ModelLoader:
         return False
 
     def _load_latest_model(self) -> LoadedModel:
-        """Load the latest production model from MLflow."""
+        """Load the latest MLflow model in the configured registry stage."""
         latest = self._fetch_latest_version()
         if latest is None:
             raise RuntimeError(

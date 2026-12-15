@@ -8,9 +8,9 @@ run_ai_assistant_health_checks() {
 
     for service in ${LEVEL_SERVICES[9]}; do
         if health=$(docker inspect --format '{{.State.Health.Status}}' "$service" 2>/dev/null) && [ "$health" = healthy ]; then
-            echo -e "  ${GREEN}✓${NC} $service"
+            echo -e "  ${GREEN}[OK]${NC} $service"
         else
-            echo -e "  ${RED}✗${NC} $service (${health:-unavailable})"
+            echo -e "  ${RED}[FAIL]${NC} $service (${health:-unavailable})"
             result=1
         fi
     done

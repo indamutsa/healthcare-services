@@ -26,7 +26,7 @@ class LabFeatureGenerator:
         self.lab_config = config['feature_groups']['lab_results']
         self.tests = self.lab_config['tests']
         
-        print(f"✓ Initialized LabFeatureGenerator")
+        print(f"[OK] Initialized LabFeatureGenerator")
         print(f"  Tracking {len(self.tests)} lab tests")
     
     def generate_features(self, vitals_df: DataFrame, labs_df: DataFrame) -> DataFrame:
@@ -110,7 +110,7 @@ class LabFeatureGenerator:
         # Abnormal count in last 7 days
         abnormal_count_feature = "lab_abnormal_count_7d"
         
-        # Define abnormal ranges (simplified - in production, use reference ranges)
+        # Use fixed thresholds for synthetic lab records.
         abnormal_conditions = (
             ((col("test_name") == "ALT") & ((col("value") < 7) | (col("value") > 56))) |
             ((col("test_name") == "AST") & ((col("value") < 10) | (col("value") > 40))) |
@@ -129,7 +129,7 @@ class LabFeatureGenerator:
         
         feature_count += 1
         
-        print(f"\n  ✓ Generated {feature_count} lab features")
+        print(f"\n  [OK] Generated {feature_count} lab features")
         return result_df
     
     def get_feature_names(self) -> List[str]:

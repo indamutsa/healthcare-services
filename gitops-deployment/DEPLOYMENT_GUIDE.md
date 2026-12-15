@@ -1,241 +1,228 @@
-# Level 7: GitOps/Kubernetes Deployment Guide
+# Level 7: GitOps and Kubernetes Deployment Guide
 
 ## Overview
 
-This guide covers the GitOps/Kubernetes deployment layer for the Clinical Trials MLOps Platform. The platform is organized into 7 levels, with Level 7 providing production-grade deployment capabilities.
-
-## Architecture
-
-### Level 7 Components
-
-- **GitOps Workflow**: ArgoCD + GitHub Actions
-- **Kubernetes Cluster**: Local (Kind) or Cloud (EKS/GKE/AKS)
-- **Deployment Strategies**: Canary (10%/90%) and Blue-Green
-- **Service Mesh**: Istio for traffic management
-- **Security**: Snyk + Trivy scanning
-- **Monitoring**: Prometheus + Grafana + OpenSearch
+This guide documents deploying the Clinical Trials MLOps platform (Levels 0-6) to Kubernetes using the manifests, overlays, scripts, ArgoCD applications, Istio resources, and Argo Rollouts configurations in `gitops-deployment/`.
 
 ### Application Layers
 
-1. **Level 0**: Infrastructure (PostgreSQL, Redis, MinIO, Kafka)
-2. **Level 1**: Data Ingestion (Kafka producers/consumers, MQ)
-3. **Level 2**: Data Processing (Spark streaming/batch)
-4. **Level 3**: Feature Engineering
-5. **Level 4**: ML Pipeline (MLflow, training, serving)
-6. **Level 5**: Orchestration (Airflow)
-7. **Level 6**: Observability (Monitoring, logging)
+| Level | Directory | Services |
+|-------|-----------|----------|
+| 0 | `kubernetes-manifests/infrastructure/` | PostgreSQL (MLflow), Redis, MinIO, Kafka, LocalStack, Secrets |
+| 1 | `kubernetes-manifests/data-ingestion/` | Clinical Data Gateway, Kafka producer and consumer |
+| 2 | `kubernetes-manifests/data-processing/` | Spark streaming and batch jobs |
+| 3 | `kubernetes-manifests/feature-engineering/` | Feature store (PVC and S3 variants) |
+| 4 | `kubernetes-manifests/ml-pipeline/` | MLflow, model training, model serving |
+| 5 | `kubernetes-manifests/orchestration/` | Airflow and PostgreSQL (Airflow) |
+| 6 | `kubernetes-manifests/observability/` | Monitoring service, Prometheus ServiceMonitors |
 
-## Quick Start
+## Prerequisites
 
-### Prerequisites
+- Docker
+- Kubernetes cluster (Kind for local development, or EKS/GKE/AKS)
+- `kubectl`
+- Helm (optional; `helm-charts/clinical-mlops/` contains chart metadata and values files, while `kubernetes-manifests/` contains full manifests)
 
-- Docker and Docker Compose
-- Kubernetes cluster (Kind, Minikube, or cloud)
-- kubectl
-- Helm (optional)
+## Deployment Steps
 
-### 1. Local Development with Kind
+### 1. Create a Local Kind Cluster
+
+`kind-cluster/kind-config.yaml` creates a single control-plane cluster named `clinical-mlops` with host port mappings: `80 -> 30080`, `443 -> 30443`, `3000 -> 30300`, `9090 -> 30900`, and `5601 -> 30560`.
 
 ```bash
 cd gitops-deployment/kind-cluster
 ./setup-kind.sh
 ```
 
-### 2. Deploy Infrastructure (Level 0)
+To tear down the cluster:
 
 ```bash
-cd gitops-deployment/scripts
-./deploy-infrastructure.sh
+./destroy-kind.sh
 ```
 
-### 3. Deploy Application Layers
+### 2. Generate Secrets
+
+Generate secrets before deploying services that reference `secretKeyRef`:
 
 ```bash
-# Deploy all layers
+cd gitops-deployment
+./scripts/generate-secrets.sh
+```
+
+The base template lives in `kubernetes-manifests/infrastructure/secrets.yaml` (covering MinIO, PostgreSQL, Redis, Kafka, Clinical Gateway, Model Serving, Grafana, TLS, and registry credentials). Airflow secrets live in `kubernetes-manifests/orchestration/airflow-secrets.yaml`.
+
+### 3. Deploy Infrastructure (Level 0)
+
+```bash
+cd gitops-deployment
+./scripts/deploy-infrastructure.sh
+```
+
+### 4. Deploy Application Layers (Levels 1-6)
+
+Deploy all layers at once with `./scripts/deploy-all-layers.sh`, or apply each layer directly:
+
+```bash
 kubectl apply -f kubernetes-manifests/data-ingestion/
 kubectl apply -f kubernetes-manifests/data-processing/
-kubectl apply -f kubernetes-manifests/features/
+kubectl apply -f kubernetes-manifests/feature-engineering/
 kubectl apply -f kubernetes-manifests/ml-pipeline/
 kubectl apply -f kubernetes-manifests/orchestration/
 kubectl apply -f kubernetes-manifests/observability/
 ```
 
-## Kubernetes Manifests Structure
+### 5. Deploy Environment Overlays with Kustomize
 
-```
-gitops-deployment/kubernetes-manifests/
-├── infrastructure/          # Level 0
-│   ├── postgres-mlflow.yaml
-│   ├── redis.yaml
-│   ├── minio.yaml
-│   ├── kafka.yaml
-│   ├── Chart.yaml
-│   └── values.yaml
-├── data-ingestion/         # Level 1
-├── data-processing/        # Level 2
-├── features/               # Level 3
-├── ml-pipeline/            # Level 4
-├── orchestration/          # Level 5
-└── observability/          # Level 6
-```
+Three overlays exist under `kubernetes-manifests/overlays/`:
 
-## GitOps Workflow
-
-### ArgoCD Setup
+| Overlay | Path | Target Namespace |
+|---------|------|------------------|
+| Development | `kubernetes-manifests/overlays/development/kustomization.yaml` | `clinical-mlops-dev` |
+| Staging | `kubernetes-manifests/overlays/staging/kustomization.yaml` | `clinical-mlops-staging` |
+| Production | `kubernetes-manifests/overlays/production/kustomization.yaml` | `clinical-mlops-production` |
 
 ```bash
-# Install ArgoCD
+kubectl apply -k kubernetes-manifests/overlays/development
+```
+
+## Operational Manifests
+
+Additional cluster manifests live under `kubernetes-manifests/production/`, `kubernetes-manifests/observability/`, `kubernetes-manifests/storage/`, and `security/`.
+
+### Autoscaling (`kubernetes-manifests/production/hpa.yaml`)
+
+Defines 5 HorizontalPodAutoscalers in `clinical-mlops`:
+- `clinical-data-gateway-hpa`
+- `model-serving-hpa`
+- `feature-engineering-hpa`
+- `airflow-webserver-hpa`
+- `airflow-worker-hpa`
+
+### Pod Disruption Budgets (`kubernetes-manifests/production/pdb.yaml`)
+
+Defines 11 PodDisruptionBudgets: `clinical-data-gateway-pdb`, `model-serving-pdb`, `postgres-mlflow-pdb`, `redis-pdb`, `kafka-pdb`, `mlflow-pdb`, `airflow-webserver-pdb`, `airflow-worker-pdb`, `feature-engineering-pdb`, `prometheus-pdb`, and `grafana-pdb`.
+
+### Quotas, Limits, and Priority Classes (`kubernetes-manifests/production/resource-quotas.yaml`)
+
+- ResourceQuota: `clinical-mlops-quota`
+- LimitRange: `pod-limit-range`
+- PriorityClasses: `critical-priority`, `high-priority`, `medium-priority`, `low-priority`
+- NetworkPolicy: `resource-intensive-workloads`
+
+### Ingress and TLS (`kubernetes-manifests/production/ingress.yaml`)
+
+- cert-manager ClusterIssuer: `letsencrypt-prod`
+- 6 Ingress resources under `clinical-mlops.example.com`: `api`, `ml`, `mlflow`, `airflow`, `grafana`, and `prometheus`.
+
+### Backup and Recovery (`kubernetes-manifests/production/backup-restore.yaml`)
+
+- Velero Schedules: `daily-full-backup` (`0 2 * * *`), `hourly-incremental-backup` (`0 * * * *`)
+- CronJobs: `postgres-mlflow-backup` (`0 */6 * * *`), `minio-backup` (`0 3 * * *`), `backup-verification` (`0 4 * * 0`)
+- Storage and runbook: `postgres-backup-pvc` PVC and `dr-runbook` ConfigMap
+
+### Prometheus ServiceMonitors (`kubernetes-manifests/observability/service-monitors.yaml`)
+
+Defines 9 ServiceMonitors: `clinical-gateway-metrics`, `model-serving-metrics`, `feature-engineering-metrics`, `mlflow-metrics`, `airflow-metrics`, `postgres-metrics`, `redis-metrics`, `kafka-metrics`, and `minio-metrics`.
+
+### Security Configurations (`security/`)
+
+- `security/network-policies/network-policies.yaml`: Default deny and allow rules for namespace traffic
+- `security/psp/pod-security-policies.yaml`: Pod security definitions
+- `security/snyk-config/snyk-policy.yaml`: Snyk policy
+- `security/trivy-config/trivy-config.yaml`: Trivy scanner configuration
+
+## GitOps with ArgoCD
+
+### Install and Access ArgoCD
+
+```bash
 kubectl create namespace argocd
 kubectl apply -n argocd -f https://raw.githubusercontent.com/argoproj/argo-cd/stable/manifests/install.yaml
 
-# Get admin password
+# Retrieve initial admin password (username: admin)
 kubectl -n argocd get secret argocd-initial-admin-secret -o jsonpath="{.data.password}" | base64 -d
 
-# Access UI
+# Forward the ArgoCD server UI
 kubectl port-forward svc/argocd-server -n argocd 8080:443
 ```
 
-### Application Definitions
+### Apply Projects and Applications
 
-See `argocd/applications/infrastructure.yaml` for example ArgoCD application definitions.
-
-## Deployment Strategies
-
-### Canary Deployment (10%/90%)
-
-```yaml
-# See argo-rollouts/canary-strategies/clinical-gateway-canary.yaml
-apiVersion: argoproj.io/v1alpha1
-kind: Rollout
-spec:
-  strategy:
-    canary:
-      steps:
-      - setWeight: 10
-      - pause: {duration: 10m}
-      - setWeight: 90
-      - pause: {duration: 10m}
-```
-
-### Blue-Green Deployment
-
-```yaml
-apiVersion: argoproj.io/v1alpha1
-kind: Rollout
-spec:
-  strategy:
-    blueGreen:
-      activeService: clinical-gateway-active
-      previewService: clinical-gateway-preview
-      autoPromotionEnabled: false
-```
-
-## CI/CD Pipeline
-
-### GitHub Actions
-
-See `github-actions/ci-pipeline.yml` for the complete CI/CD workflow:
-
-1. **Build**: Docker image builds
-2. **Test**: Unit and integration tests
-3. **Scan**: Security scanning with Snyk and Trivy
-4. **Deploy**: GitOps deployment via ArgoCD
-
-### Manual Deployment
-
-For development and testing:
+`argocd/projects/projects.yaml` defines 3 AppProjects (`clinical-mlops-dev`, `clinical-mlops-staging`, `clinical-mlops-production`) and the `argocd-rbac-cm` ConfigMap. `argocd/applications/` defines 7 Application manifests matching Levels 0-6 (`infrastructure.yaml`, `data-ingestion.yaml`, `data-processing.yaml`, `feature-engineering.yaml`, `ml-pipeline.yaml`, `orchestration.yaml`, `observability.yaml`).
 
 ```bash
-# Build and push images
-./scripts/build-images.sh
-
-# Deploy to Kubernetes
-./scripts/deploy-all.sh
-
-# Run tests
-./scripts/run-tests.sh
+kubectl apply -f argocd/projects/projects.yaml
+kubectl apply -f argocd/applications/
 ```
 
-## Monitoring and Observability
+Alternatively, run `./scripts/setup-gitops.sh` or `./scripts/setup-complete-gitops.sh`.
 
-### Access Services
+## Istio Service Mesh and Argo Rollouts
 
-- **Grafana**: http://localhost:30300 (admin/admin)
-- **Prometheus**: http://localhost:30900
-- **OpenSearch Dashboards**: http://localhost:30560
-- **Kafka UI**: http://localhost:9800
-- **MinIO Console**: http://localhost:9801
+### Istio Manifests (`istio/`)
 
-### Health Checks
+- Gateway: `istio/gateway/main-gateway.yaml`
+- VirtualServices: `airflow.yaml`, `clinical-gateway.yaml`, `grafana.yaml`, `mlflow.yaml`
+- DestinationRules: `clinical-gateway.yaml`, `ml-pipeline.yaml`
+- Policies: `istio/policies/authorization-policy.yaml`, `istio/policies/telemetry.yaml`
+
+To enforce strict mTLS in a namespace, apply a `PeerAuthentication` policy with `spec.mtls.mode: STRICT`.
+
+### Rollout Strategies (`argo-rollouts/`)
+
+- Canary: `argo-rollouts/canary-strategies/clinical-gateway-canary.yaml` (shifts traffic through Istio VirtualService `clinical-gateway-vs` at 10% and 50% with pause intervals and analysis checks)
+- Blue-Green: `argo-rollouts/blue-green-strategies/clinical-gateway-bluegreen.yaml` and `model-serving-bluegreen.yaml` (`activeService`, `previewService`, `autoPromotionEnabled: false`)
+- AnalysisTemplates: `argo-rollouts/analysis-templates/analysis-templates.yaml` (`success-rate`, `latency-check`, `availability-check`, `error-rate`)
+
+### Port-Forward and Inspection Commands
 
 ```bash
-# Check all deployments
-kubectl get pods --all-namespaces
+# Port-forward ArgoCD, Istio Ingress Gateway, and Prometheus
+kubectl port-forward svc/argocd-server -n argocd 8080:443
+kubectl port-forward svc/istio-ingressgateway -n istio-system 8080:80
+kubectl port-forward svc/prometheus -n istio-system 9090:9090
 
-# Check specific service health
-kubectl get services
+# Inspect Argo Rollouts
+kubectl get rollouts -A
+kubectl describe rollout clinical-gateway -n data-ingestion
 
-# View logs
-kubectl logs -f deployment/clinical-gateway
+# Inspect Istio routing and mTLS policies
+kubectl get virtualservice -A
+kubectl get peerauthentication -A
 ```
+
+## CI/CD Workflows
+
+- Repo root workflow: `../.github/workflows/ci.yml`
+- Reference GitOps pipeline manifests: `github-actions/ci-pipeline.yml` and `github-actions/complete-cd-pipeline.yml`
+
+## Local Service Endpoints (Kind)
+
+When using `kind-cluster/kind-config.yaml` port mappings:
+
+| Service | Local URL |
+|---------|-----------|
+| Ingress HTTP / HTTPS | `http://localhost:30080` / `https://localhost:30443` |
+| Grafana | `http://localhost:30300` |
+| Prometheus | `http://localhost:30900` |
+| OpenSearch Dashboards | `http://localhost:30560` |
 
 ## Troubleshooting
 
 ### Common Issues
 
-1. **Port Conflicts**: Use higher ports in Kind configuration
-2. **Resource Limits**: Adjust CPU/memory in deployment manifests
-3. **Storage**: Ensure PVCs are bound and storage class is available
+1. **Port conflicts**: Update `extraPortMappings` in `kind-cluster/kind-config.yaml` if ports 30080, 30443, 30300, 30900, or 30560 are in use.
+2. **Resource pressure**: Review CPU and memory requests in the target overlay or deployment manifest.
+3. **Unbound PVCs**: Verify storage classes (`kubernetes-manifests/storage/storage-classes.yaml`) and persistent volume claims.
 
-### Debug Commands
+### Diagnostic Commands
 
 ```bash
-# Check cluster status
 kubectl cluster-info
 kubectl get nodes
-
-# Check pod status
 kubectl get pods --all-namespaces
-
-# View events
-kubectl get events --all-namespaces
-
-# Check resource usage
-kubectl top pods --all-namespaces
+kubectl get svc --all-namespaces
+kubectl get pvc --all-namespaces
+kubectl get events --all-namespaces --sort-by='.lastTimestamp'
+kubectl logs -f deployment/clinical-gateway
 ```
-
-## Production Considerations
-
-### Security
-
-- Use sealed secrets for sensitive data
-- Implement network policies
-- Enable RBAC and service accounts
-- Regular security scanning
-
-### Scaling
-
-- Horizontal Pod Autoscaling (HPA)
-- Cluster Autoscaling
-- Resource limits and requests
-
-### Backup and Recovery
-
-- Database backups
-- Volume snapshots
-- Configuration versioning
-
-## Next Steps
-
-1. **Complete Application Manifests**: Add remaining services from Levels 1-6
-2. **GitOps Integration**: Set up ArgoCD applications
-3. **CI/CD Pipeline**: Configure GitHub Actions
-4. **Production Deployment**: Cloud provider setup
-5. **Advanced Features**: Service mesh, security policies
-
-## Support
-
-For issues and questions:
-- Check troubleshooting guide
-- Review application logs
-- Consult architecture documentation

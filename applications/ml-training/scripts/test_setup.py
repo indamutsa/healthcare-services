@@ -22,9 +22,9 @@ def test_imports():
         import pandas
         import sklearn
         from pyspark.sql import SparkSession
-        print("  ✓ All dependencies imported")
+        print("  [OK] All dependencies imported")
     except ImportError as e:
-        print(f"  ✗ Import failed: {e}")
+        print(f"  [FAIL] Import failed: {e}")
         return False
     return True
 
@@ -39,9 +39,9 @@ def test_modules():
         from models.neural_net import NeuralNetworkTrainer
         from utils.metrics import MetricsCalculator
         from utils.data_loader import FeatureStoreLoader
-        print("  ✓ All custom modules imported")
+        print("  [OK] All custom modules imported")
     except ImportError as e:
-        print(f"  ✗ Module import failed: {e}")
+        print(f"  [FAIL] Module import failed: {e}")
         return False
     return True
 
@@ -59,10 +59,10 @@ def test_config():
 
         # Count enabled models
         enabled_models = sum(1 for m in config['models'].values() if m.get('enabled'))
-        print(f"  ✓ Configuration valid ({enabled_models} models enabled)")
+        print(f"  [OK] Configuration valid ({enabled_models} models enabled)")
 
     except Exception as e:
-        print(f"  ✗ Config test failed: {e}")
+        print(f"  [FAIL] Config test failed: {e}")
         return False
     return True
 
@@ -76,13 +76,13 @@ def test_java():
                               capture_output=True, text=True)
         if result.returncode == 0:
             version_line = result.stderr.split('\n')[0]
-            print(f"  ✓ Java installed: {version_line}")
+            print(f"  [OK] Java installed: {version_line}")
             return True
         else:
-            print("  ✗ Java not working")
+            print("  [FAIL] Java not working")
             return False
     except Exception as e:
-        print(f"  ✗ Java test failed: {e}")
+        print(f"  [FAIL] Java test failed: {e}")
         return False
 
 
@@ -104,7 +104,7 @@ def main():
 
     all_passed = True
     for test_name, passed in results:
-        status = "✓ PASS" if passed else "✗ FAIL"
+        status = "[OK] PASS" if passed else "[FAIL] FAIL"
         print(f"{test_name:20s} {status}")
         if not passed:
             all_passed = False
@@ -112,10 +112,10 @@ def main():
     print("="*60)
 
     if all_passed:
-        print("✓ All tests passed! ML-Training is ready to run.")
+        print("[OK] Training setup checks passed")
         return 0
     else:
-        print("✗ Some tests failed. Please check the errors above.")
+        print("[FAIL] Training setup checks failed")
         return 1
 
 

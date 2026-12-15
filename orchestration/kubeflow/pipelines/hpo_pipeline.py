@@ -24,7 +24,7 @@ def create_hpo_pipeline(
         from kfp import dsl
         from kfp.components import create_component_from_func
     except ImportError:
-        print("KFP not available - using placeholder implementation")
+        print("KFP is unavailable. Pipeline definition skipped.")
         return None
 
     import sys
@@ -51,9 +51,8 @@ def create_hpo_pipeline(
     ):
         """HPO pipeline definition"""
         
-        # Placeholder for HPO logic
-        # In production, would use Katib or similar
-        print(f"Running HPO with {n_trials} trials")
+        # This task logs the requested trial count and returns fixture parameters.
+        print(f"Simulating hyperparameter search for {n_trials} trials")
         
         # Train with best parameters
         train_task = train_op(

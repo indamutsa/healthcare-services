@@ -28,9 +28,9 @@ show_ai_assistant_status() {
     local service
     for service in ${LEVEL_SERVICES[9]}; do
         if check_service_running "$service"; then
-            echo -e "  ${GREEN}✓${NC} $service"
+            echo -e "  ${GREEN}[OK]${NC} $service"
         else
-            echo -e "  ${RED}✗${NC} $service"
+            echo -e "  ${RED}[FAIL]${NC} $service"
         fi
     done
     echo "Status: $(count_running_services 9)/$(count_total_services 9) services running"

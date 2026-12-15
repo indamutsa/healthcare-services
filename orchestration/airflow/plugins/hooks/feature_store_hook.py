@@ -144,7 +144,7 @@ class FeatureStoreHook(BaseHook):
             "storage_timestamp": "2024-10-25T18:00:00Z"
         }
 
-        logging.info(f"Successfully stored {len(features)} features for {entity_id}")
+        logging.info(f"Simulated write of {len(features)} features for {entity_id}")
         return mock_response
 
     def get_feature_statistics(self, feature_name: str, date_range: Optional[Dict[str, str]] = None) -> Dict[str, Any]:

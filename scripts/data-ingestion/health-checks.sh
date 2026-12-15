@@ -17,16 +17,16 @@ run_data_ingestion_check() {
     echo -n "  Testing: $test_name ... "
 
     if eval "$command" > /dev/null 2>&1; then
-        echo -e "${GREEN}✓ PASS${NC}"
+        echo -e "${GREEN}[OK] PASS${NC}"
         ((DATA_INGESTION_CHECKS_PASSED++))
         return 0
     else
         if [ "$is_warning" = true ]; then
-            echo -e "${YELLOW}⚠ WARNING${NC}"
+            echo -e "${YELLOW}[WARN] WARNING${NC}"
             ((DATA_INGESTION_CHECKS_WARNING++))
             return 1
         else
-            echo -e "${RED}✗ FAIL${NC}"
+            echo -e "${RED}[FAIL]${NC}"
             ((DATA_INGESTION_CHECKS_FAILED++))
             return 1
         fi
@@ -80,7 +80,7 @@ check_clinical_gateway() {
             "curl -sf http://localhost:8082/actuator/health" \
             true
     else
-        echo -e "  ${YELLOW}⚠${NC} Clinical gateway not running (optional)"
+        echo -e "  ${YELLOW}[WARN]${NC} Clinical gateway not running (optional)"
     fi
 
     echo ""
@@ -99,13 +99,13 @@ check_clinical_mq() {
             "docker exec clinical-mq dspmq 2>&1 | grep -q 'Running'" \
             true
     else
-        echo -e "  ${YELLOW}⚠${NC} Clinical MQ not running (optional)"
+        echo -e "  ${YELLOW}[WARN]${NC} Clinical MQ not running (optional)"
     fi
 
     echo ""
 }
 
-# Comprehensive data ingestion health check
+# Full data ingestion health check
 run_data_ingestion_health_checks() {
     print_header "Data Ingestion Health Checks"
 
@@ -130,13 +130,13 @@ run_data_ingestion_health_checks() {
 
     # Determine overall status
     if [ $DATA_INGESTION_CHECKS_FAILED -eq 0 ] && [ $DATA_INGESTION_CHECKS_WARNING -eq 0 ]; then
-        echo -e "${GREEN}✓ Data Ingestion is perfectly healthy!${NC}"
+        echo -e "${GREEN}[OK] Data Ingestion is healthy${NC}"
         return 0
     elif [ $DATA_INGESTION_CHECKS_FAILED -eq 0 ]; then
-        echo -e "${YELLOW}⚠ Data Ingestion is operational with some warnings${NC}"
+        echo -e "${YELLOW}[WARN] Data Ingestion is operational with some warnings${NC}"
         return 0
     else
-        echo -e "${RED}✗ Data Ingestion has issues that need attention${NC}"
+        echo -e "${RED}[FAIL] Data Ingestion has issues that need attention${NC}"
         return 1
     fi
 }

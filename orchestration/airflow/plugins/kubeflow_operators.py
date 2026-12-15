@@ -62,7 +62,7 @@ class KubeflowPipelineOperator(BaseOperator):
 
     def execute(self, context):
         try:
-            self.log.info(f"Triggering Kubeflow pipeline: {self.pipeline_name}")
+            self.log.info(f"Simulating Kubeflow pipeline: {self.pipeline_name}")
             self.log.info(f"Experiment: {self.experiment_name}")
             self.log.info(f"Run name: {self.run_name}")
             self.log.info(f"Parameters: {json.dumps(self.pipeline_params, indent=2)}")
@@ -72,7 +72,7 @@ class KubeflowPipelineOperator(BaseOperator):
                 from airflow.hooks.base import BaseHook
                 try:
                     kf_conn = BaseHook.get_connection(self.kubeflow_connection_id)
-                    self.log.info(f"Connected to Kubeflow at {kf_conn.host}")
+                    self.log.info(f"Configured Kubeflow host: {kf_conn.host}")
                 except Exception as e:
                     self.log.warning(f"Could not get Kubeflow connection: {e}")
 
@@ -82,7 +82,7 @@ class KubeflowPipelineOperator(BaseOperator):
             # Create pipeline run
             run_id = self._create_pipeline_run(experiment_id)
 
-            self.log.info(f"Kubeflow pipeline run created. Run ID: {run_id}")
+            self.log.info(f"Simulated Kubeflow pipeline run ID: {run_id}")
 
             # Wait for completion if requested
             if self.wait_for_completion:
@@ -98,8 +98,7 @@ class KubeflowPipelineOperator(BaseOperator):
         """Get or create Kubeflow experiment"""
         self.log.info(f"Getting or creating experiment: {self.experiment_name}")
 
-        # Simulate experiment creation
-        # In production, use kfp.Client() to interact with Kubeflow
+        # Return a simulated experiment ID.
         experiment_id = f"exp_{hash(self.experiment_name) % 10000}"
 
         self.log.info(f"Experiment ID: {experiment_id}")
@@ -109,8 +108,7 @@ class KubeflowPipelineOperator(BaseOperator):
         """Create a Kubeflow pipeline run"""
         self.log.info(f"Creating pipeline run: {self.run_name}")
 
-        # Simulate pipeline run creation
-        # In production, use kfp.Client().create_run_from_pipeline_func() or similar
+        # Return a simulated run ID.
         run_id = f"run_{int(time.time())}"
 
         self.log.info(f"Pipeline run created with ID: {run_id}")
@@ -126,13 +124,13 @@ class KubeflowPipelineOperator(BaseOperator):
             status = self._get_run_status(run_id)
 
             if status == "Succeeded":
-                self.log.info(f"Pipeline run {run_id} completed successfully")
+                self.log.info(f"Simulated pipeline run {run_id} completed")
                 return
             elif status == "Failed":
                 self.log.error(f"Pipeline run {run_id} failed")
                 raise AirflowException(f"Pipeline run {run_id} failed")
             elif status == "Running":
-                self.log.info(f"Pipeline run {run_id} is still running...")
+                self.log.info(f"Simulated pipeline run {run_id} is running")
                 time.sleep(30)
             else:
                 self.log.warning(f"Unknown status: {status}")
@@ -142,8 +140,7 @@ class KubeflowPipelineOperator(BaseOperator):
 
     def _get_run_status(self, run_id: str) -> str:
         """Get the status of a pipeline run"""
-        # Simulate status check
-        # In production, use kfp.Client().get_run(run_id).run.status
+        # Draw a sample status for the simulated run.
         import random
         return random.choice(["Running", "Succeeded"])
 
@@ -189,12 +186,12 @@ class KubeflowTrainingOperator(BaseOperator):
             # Create and execute training pipeline
             run_id = f"training_run_{int(time.time())}"
 
-            self.log.info(f"Training pipeline started. Run ID: {run_id}")
+            self.log.info(f"Simulated training run ID: {run_id}")
 
             # Simulate training
             time.sleep(10)
 
-            self.log.info(f"Training completed for model: {self.model_name}")
+            self.log.info(f"Training simulation completed for: {self.model_name}")
 
             return {
                 "run_id": run_id,
@@ -232,7 +229,7 @@ class KubeflowModelDeployOperator(BaseOperator):
 
     def execute(self, context):
         try:
-            self.log.info(f"Deploying model: {self.model_name} v{self.model_version}")
+            self.log.info(f"Simulating deployment for {self.model_name} v{self.model_version}")
             self.log.info(f"Target: {self.deployment_target}")
             self.log.info(f"Runtime: {self.serving_runtime}")
             self.log.info(f"Replicas: {self.replicas}")
@@ -240,12 +237,12 @@ class KubeflowModelDeployOperator(BaseOperator):
             # Simulate model deployment
             deployment_id = f"deploy_{self.model_name}_{int(time.time())}"
 
-            self.log.info(f"Model deployment initiated. Deployment ID: {deployment_id}")
+            self.log.info(f"Simulated deployment ID: {deployment_id}")
 
             # Simulate deployment process
             time.sleep(10)
 
-            self.log.info(f"Model deployed successfully: {self.model_name}")
+            self.log.info(f"Deployment simulation completed for {self.model_name}")
 
             return {
                 "deployment_id": deployment_id,

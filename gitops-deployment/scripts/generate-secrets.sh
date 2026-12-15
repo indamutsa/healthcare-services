@@ -18,7 +18,7 @@ GREEN='\033[0;32m'
 YELLOW='\033[1;33m'
 NC='\033[0m' # No Color
 
-echo -e "${GREEN}🔐 Generating Secure Secrets for Clinical MLOps Platform${NC}"
+echo -e "${GREEN}Generating Secure Secrets for Clinical MLOps Platform${NC}"
 echo "=================================================="
 
 # Function to generate random password
@@ -50,7 +50,7 @@ cat > "${SECRETS_FILE}" <<EOF
 # Generated on: $(date -u +"%Y-%m-%d %H:%M:%S UTC")
 #
 # CRITICAL SECURITY NOTICE:
-# - DO NOT commit this file to version control!
+# - DO NOT commit this file to version control.
 # - Store these secrets securely in a secrets manager
 # - Use Sealed Secrets or External Secrets Operator in production
 # - Rotate secrets regularly
@@ -188,18 +188,18 @@ data:
   admin-password: $(b64encode "${GRAFANA_ADMIN_PASSWORD}")
 EOF
 
-echo -e "${GREEN}✅ Secrets generated successfully!${NC}"
+echo -e "${GREEN}Secrets generated successfully!${NC}"
 echo ""
-echo -e "${YELLOW}📝 Generated secrets file: ${SECRETS_FILE}${NC}"
+echo -e "${YELLOW}Generated secrets file: ${SECRETS_FILE}${NC}"
 echo ""
-echo -e "${RED}⚠️  IMPORTANT SECURITY STEPS:${NC}"
+echo -e "${RED} IMPORTANT SECURITY STEPS:${NC}"
 echo "1. Store the generated credentials securely (password manager, secrets vault)"
 echo "2. DO NOT commit ${SECRETS_FILE} to version control"
 echo "3. Add ${SECRETS_FILE} to .gitignore"
 echo "4. For production, use Sealed Secrets or External Secrets Operator"
 echo "5. Rotate these secrets regularly (every 90 days recommended)"
 echo ""
-echo -e "${GREEN}📋 Generated Credentials:${NC}"
+echo -e "${GREEN}Generated Credentials:${NC}"
 echo "=================================================="
 echo "MinIO Access Key: ${MINIO_ACCESS_KEY}"
 echo "MinIO Secret Key: ${MINIO_SECRET_KEY}"
@@ -212,15 +212,15 @@ echo "Model Serving API Key: ${MODEL_SERVING_API_KEY}"
 echo "Grafana Admin Password: ${GRAFANA_ADMIN_PASSWORD}"
 echo "=================================================="
 echo ""
-echo -e "${YELLOW}💡 To apply secrets to cluster:${NC}"
+echo -e "${YELLOW}To apply secrets to cluster:${NC}"
 echo "kubectl apply -f ${SECRETS_FILE}"
 echo ""
-echo -e "${YELLOW}💡 To convert to Sealed Secrets:${NC}"
+echo -e "${YELLOW}To convert to Sealed Secrets:${NC}"
 echo "kubeseal --format=yaml < ${SECRETS_FILE} > ${OUTPUT_DIR}/sealed-secrets.yaml"
 echo ""
 
 # Add to gitignore
 if [ ! -f "${SCRIPT_DIR}/../../.gitignore" ]; then
     echo "secrets-generated.yaml" >> "${SCRIPT_DIR}/../../.gitignore"
-    echo -e "${GREEN}✅ Added secrets-generated.yaml to .gitignore${NC}"
+    echo -e "${GREEN}Added secrets-generated.yaml to .gitignore${NC}"
 fi

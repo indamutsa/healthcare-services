@@ -65,18 +65,18 @@ services:
       - minio-data:/data
     entrypoint: >
       /bin/sh -c "
-      echo '🚀 Starting MinIO server...';
+      echo 'Starting MinIO server...';
       apk add --no-cache curl;
       minio server /data --console-address ':9001' --address ':9000' &
       MINIO_PID=$$!;
       
-      echo '⏳ Waiting for MinIO to be ready...';
+      echo 'Waiting for MinIO to be ready...';
       until mc ready local 2>/dev/null; do sleep 1; done;
       
-      echo '🔧 Configuring default alias...';
+      echo 'Configuring default alias...';
       mc alias set myminio http://localhost:9000 minioadmin minioadmin;
       
-      echo '✅ MinIO ready with pre-configured alias';
+      echo 'MinIO ready with pre-configured alias';
       wait $$MINIO_PID;
       "
     networks:
@@ -109,23 +109,23 @@ services:
     command:
       - -c
       - |
-        echo '⏳ Waiting for MinIO to become ready...'
+        echo 'Waiting for MinIO to become ready...'
         until mc alias set myminio http://minio:9000 minioadmin minioadmin 2>/dev/null; do
           echo 'Waiting for MinIO...'
           sleep 2
         done
-        echo '🔧 Configuring MinIO client (mc)...'
+        echo 'Configuring MinIO client (mc)...'
         mc alias set myminio http://minio:9000 minioadmin minioadmin
-        echo '📦 Creating buckets...'
+        echo 'Creating buckets...'
         mc mb myminio/clinical-mlops --ignore-existing
         mc mb myminio/mlflow-artifacts --ignore-existing
         mc mb myminio/dvc-storage --ignore-existing
         mc mb myminio/langfuse --ignore-existing || exit 1
-        echo '🌍 Applying anonymous download policies...'
+        echo 'Applying anonymous download policies...'
         mc anonymous set download myminio/clinical-mlops
         mc anonymous set download myminio/mlflow-artifacts
         mc anonymous set download myminio/dvc-storage
-        echo '✅ Buckets successfully configured:'
+        echo 'Buckets successfully configured:'
         mc ls myminio/
     restart: "no"
 
@@ -910,7 +910,7 @@ services:
     environment:
       AIRFLOW__CORE__EXECUTOR: LocalExecutor
       AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://airflow:airflow@postgres-airflow:5432/airflow
-      AIRFLOW__CORE__FERNET_KEY: 'UKMzEm3yIuFYEq1y3-2FxGb6l6_kU5KDo5YN6RnGq3Q='
+      AIRFLOW__CORE__FERNET_KEY: ${AIRFLOW_FERNET_KEY:-}
       AIRFLOW__CORE__LOAD_EXAMPLES: 'false'
       _AIRFLOW_DB_UPGRADE: 'true'
       _AIRFLOW_WWW_USER_CREATE: 'true'
@@ -938,7 +938,7 @@ services:
     environment:
       AIRFLOW__CORE__EXECUTOR: LocalExecutor
       AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://airflow:airflow@postgres-airflow:5432/airflow
-      AIRFLOW__CORE__FERNET_KEY: 'UKMzEm3yIuFYEq1y3-2FxGb6l6_kU5KDo5YN6RnGq3Q='
+      AIRFLOW__CORE__FERNET_KEY: ${AIRFLOW_FERNET_KEY:-}
       AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: 'true'
       AIRFLOW__CORE__LOAD_EXAMPLES: 'false'
       AIRFLOW__WEBSERVER__EXPOSE_CONFIG: 'true'
@@ -980,7 +980,7 @@ services:
     environment:
       AIRFLOW__CORE__EXECUTOR: LocalExecutor
       AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://airflow:airflow@postgres-airflow:5432/airflow
-      AIRFLOW__CORE__FERNET_KEY: 'UKMzEm3yIuFYEq1y3-2FxGb6l6_kU5KDo5YN6RnGq3Q='
+      AIRFLOW__CORE__FERNET_KEY: ${AIRFLOW_FERNET_KEY:-}
       AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: 'true'
       AIRFLOW__CORE__LOAD_EXAMPLES: 'false'
     networks:

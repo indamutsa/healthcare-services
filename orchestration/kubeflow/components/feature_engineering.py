@@ -24,7 +24,7 @@ def engineer_features(
     """
     from collections import namedtuple
 
-    print(f"Engineering features from: {input_data_path}")
+    print(f"Simulating feature engineering: {input_data_path}")
     print(f"Feature config: {feature_config_path}")
 
     # Placeholder feature engineering logic
@@ -39,8 +39,8 @@ def engineer_features(
 
     feature_count = len(features)
 
-    print(f"Created {feature_count} features")
-    print(f"Features saved to: {output_features_path}")
+    print(f"Sample feature count: {feature_count}")
+    print(f"Sample output path: {output_features_path}")
 
     outputs = namedtuple('Outputs', ['features_path', 'feature_count'])
     return outputs(output_features_path, feature_count)
@@ -50,4 +50,4 @@ if __name__ == '__main__':
     result = engineer_features(
         input_data_path="/data/clinical_data.parquet"
     )
-    print(f"Feature engineering complete: {result}")
+    print(f"Feature engineering simulation result: {result}")

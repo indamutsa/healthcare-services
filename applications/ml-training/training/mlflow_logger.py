@@ -224,10 +224,10 @@ class MLflowLogger:
                     name=registry_name,
                     tags={"model_type": model_name, "val_auc": str(val_auc)}
                 )
-                print(f"✓ Model registered: {registry_name} v{model_version.version}")
+                print(f"[OK] Model registered: {registry_name} v{model_version.version}")
                 return run_id
             except Exception as e:
-                print(f"⚠ Registration failed: {e}")
+                print(f"[WARN] Registration failed: {e}")
                 return run_id
         
         return None
@@ -293,7 +293,7 @@ class MLflowLogger:
         df_importance.to_csv('feature_importance.csv', index=False)
         mlflow.log_artifact('feature_importance.csv', 'feature_importance')
 
-        print(f"  ✓ Logged feature importance (top: {top_features[-1]})")
+        print(f"  [OK] Logged feature importance (top: {top_features[-1]})")
 
     def _log_tree_importance(self, model):
         """Log tree-based importance."""
@@ -334,7 +334,7 @@ class MLflowLogger:
         df_importance.to_csv('feature_importance.csv', index=False)
         mlflow.log_artifact('feature_importance.csv', 'feature_importance')
 
-        print(f"  ✓ Logged feature importance (top: {top_features[-1]})")
+        print(f"  [OK] Logged feature importance (top: {top_features[-1]})")
 
     def _log_xgboost_feature_importance(self, model):
         """Log XGBoost importance."""
@@ -344,7 +344,7 @@ class MLflowLogger:
         importance_dict = model.get_score(importance_type='gain')
 
         if not importance_dict:
-            print("  ⚠ No feature importance available")
+            print("  [WARN] No feature importance available")
             return
 
         # Convert to sorted lists
@@ -378,7 +378,7 @@ class MLflowLogger:
         df_importance.to_csv('feature_importance.csv', index=False)
         mlflow.log_artifact('feature_importance.csv', 'feature_importance')
 
-        print(f"  ✓ Logged feature importance (top: {top_features[0]})")
+        print(f"  [OK] Logged feature importance (top: {top_features[0]})")
     
     def log_ensemble_results(
         self, ensemble, individual_predictions, val_metrics, test_metrics, X_val, y_val
@@ -421,7 +421,7 @@ class MLflowLogger:
             signature = infer_signature(X_val, y_val_pred)
             mlflow.sklearn.log_model(ensemble, "model", signature=signature, input_example=X_val[:5])
 
-            print(f"✓ Ensemble - Val AUC: {val_metrics['roc_auc']:.4f}")
+            print(f"[OK] Ensemble - Val AUC: {val_metrics['roc_auc']:.4f}")
 
     def _log_model_diversity(self, individual_predictions, y_val):
         """Log diversity metrics for ensemble models."""
@@ -474,7 +474,7 @@ class MLflowLogger:
 
         mlflow.log_artifact('model_diversity.png', 'ensemble_analysis')
 
-        print(f"  ✓ Logged model diversity (avg correlation: {avg_corr:.3f})")
+        print(f"  [OK] Logged model diversity (avg correlation: {avg_corr:.3f})")
 
     def log_cross_validation_results(self, cv_scores, model_name):
         """Log cross-validation results."""
@@ -509,7 +509,7 @@ class MLflowLogger:
 
         mlflow.log_artifact('cv_results.png', 'cross_validation')
 
-        print(f"  ✓ Logged CV results (mean AUC: {np.mean(cv_scores):.4f} ± {np.std(cv_scores):.4f})")
+        print(f"  [OK] Logged CV results (mean AUC: {np.mean(cv_scores):.4f} ± {np.std(cv_scores):.4f})")
 
     def log_data_quality_warnings(self, warnings: Dict):
         """Log data quality warnings and issues."""
@@ -549,7 +549,7 @@ class MLflowLogger:
         mlflow.log_artifact(warnings_file, "data_quality")
         os.unlink(warnings_file)
 
-        print(f"  ✓ Logged {len(warnings)} data quality warnings")
+        print(f"  [OK] Logged {len(warnings)} data quality warnings")
 
     def _log_model(self, model, model_type, X_val):
         """Log model to MLflow."""

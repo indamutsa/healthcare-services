@@ -1,300 +1,116 @@
-# 🚀 Level 7: GitOps/Kubernetes Deployment Layer
+# Level 7: GitOps and Kubernetes Deployment Layer
 
-## 📋 Overview
+## Overview
 
-**Level 7** transforms our clinical trials MLOps platform from Docker Compose to production-grade Kubernetes with full GitOps automation, canary deployments, and enterprise-grade deployment strategies.
+This directory contains Kubernetes manifests, Kustomize overlays, Helm chart definitions, ArgoCD configurations, Istio service mesh manifests, Argo Rollouts strategies, LocalStack setups, and Terraform files for deploying the Clinical Trials MLOps platform (Levels 0-6).
 
-## 🎯 Key Objectives
+## Tool Stack
 
-1. **Production Readiness**: Convert all services to Kubernetes manifests
-2. **GitOps Automation**: Implement ArgoCD for declarative deployments
-3. **Advanced Deployment**: Canary (10%/90%) and blue-green strategies
-4. **Local Development**: Kind cluster with LocalStack for AWS services
-5. **Security**: Snyk scanning, Istio service mesh
-6. **CI/CD**: GitHub Actions with automated testing and deployment
+### Kubernetes and GitOps
+- **Kind**: Local Kubernetes cluster (`kind-cluster/`)
+- **Kustomize**: Multi-environment overlays (`kubernetes-manifests/overlays/`)
+- **Helm**: Umbrella and layer chart definitions (`helm-charts/clinical-mlops/`)
+- **ArgoCD**: Declarative GitOps delivery (`argocd/`)
+- **Argo Rollouts**: Canary and blue-green rollout strategies (`argo-rollouts/`)
+- **Istio**: Service mesh gateway, routing, and policies (`istio/`)
 
-## 🛠️ Tool Stack
+### Infrastructure, Storage, and Security
+- **Terraform**: Infrastructure configuration (`terraform/`, `localstack/terraform/`)
+- **MinIO**: S3-compatible object storage for artifacts, logs, features, and backups
+- **LocalStack**: Local emulation of non-S3 AWS services (`localstack/`)
+- **Snyk and Trivy**: Vulnerability scanning configurations (`security/snyk-config/`, `security/trivy-config/`)
+- **Prometheus and Grafana**: Cluster and service metrics via ServiceMonitors (`kubernetes-manifests/observability/service-monitors.yaml`)
+- **GitHub Actions**: CI/CD workflow definitions (`github-actions/`, `../.github/workflows/`)
 
-### Core Kubernetes Tools
-- **Kind**: Local Kubernetes cluster
-- **Helm**: Application packaging and deployment
-- **ArgoCD**: GitOps continuous delivery
-- **Argo Rollouts**: Advanced deployment strategies
-- **Istio**: Service mesh for traffic management
+## Directory Layout
 
-### Infrastructure & Development
-- **Terraform**: Infrastructure as Code
-- **LocalStack**: Local AWS services simulation
-- **Kompose**: Docker Compose to Kubernetes conversion
-- **Helmify**: Convert Kubernetes manifests to Helm charts
-
-### Security & Monitoring
-- **Snyk**: Vulnerability scanning
-- **Trivy**: Container security scanning
-- **Prometheus Stack**: Kubernetes monitoring
-- **Grafana**: Dashboard visualization
-
-### CI/CD Pipeline
-- **GitHub Actions**: Automated workflows
-- **Kaniko**: Container building in Kubernetes
-- **SonarQube**: Code quality analysis
-
-## 📁 Folder Structure
-
-```
+```text
 gitops-deployment/
-├── README.md                          # This file
-├── kind-cluster/
-│   ├── kind-config.yaml              # Kind cluster configuration
-│   ├── setup-kind.sh                  # Kind cluster initialization
-│   └── destroy-kind.sh                # Cluster teardown
-├── terraform/
-│   ├── main.tf                        # Main Terraform configuration
-│   ├── variables.tf                   # Terraform variables
-│   ├── outputs.tf                     # Terraform outputs
-│   └── providers.tf                   # Provider configurations
-├── kubernetes-manifests/
-│   ├── base/                          # Raw Kubernetes manifests
-│   │   ├── infrastructure/            # Level 0 services
-│   │   ├── data-ingestion/            # Level 1 services
-│   │   ├── data-processing/           # Level 2 services
-│   │   ├── ml-pipeline/               # Level 3-4 services
-│   │   ├── orchestration/             # Level 5 services
-│   │   └── observability/             # Level 6 services
-│   └── overlays/
-│       ├── development/               # Development-specific configs
-│       ├── staging/                   # Staging environment
-│       └── production/                # Production environment
-├── helm-charts/
-│   ├── clinical-mlops/                # Main umbrella chart
-│   │   ├── Chart.yaml
-│   │   ├── values.yaml
-│   │   └── charts/
-│   │       ├── infrastructure/
-│   │       ├── data-ingestion/
-│   │       ├── data-processing/
-│   │       ├── ml-pipeline/
-│   │       ├── orchestration/
-│   │       └── observability/
-│   └── individual-charts/             # Individual service charts
-├── argocd/
-│   ├── applications/                  # ArgoCD Application manifests
-│   │   ├── infrastructure.yaml
-│   │   ├── data-ingestion.yaml
-│   │   ├── data-processing.yaml
-│   │   ├── ml-pipeline.yaml
-│   │   ├── orchestration.yaml
-│   │   └── observability.yaml
-│   ├── projects/                      # ArgoCD Project definitions
-│   └── config/                        # ArgoCD configuration
-├── argo-rollouts/
-│   ├── canary-strategies/             # Canary deployment configs
-│   ├── blue-green-strategies/         # Blue-green deployment configs
-│   └── analysis-templates/            # Rollout analysis templates
-├── istio/
-│   ├── gateway/                       # Istio Gateway configs
-│   ├── virtual-services/              # VirtualService definitions
-│   ├── destination-rules/             # DestinationRule configs
-│   └── service-entries/               # External service configs
-├── github-actions/
-│   ├── ci-pipeline.yml                # Continuous Integration
-│   ├── cd-pipeline.yml                # Continuous Deployment
-│   ├── security-scan.yml              # Security scanning
-│   └── deployment-tests.yml           # Deployment testing
-├── localstack/
-│   ├── docker-compose.yml             # LocalStack services
-│   ├── init-scripts/                  # AWS resource initialization
-│   └── terraform/                     # LocalStack Terraform configs
-├── security/
-│   ├── snyk-config/                   # Snyk configuration
-│   ├── trivy-config/                  # Trivy scanning config
-│   ├── network-policies/              # Kubernetes NetworkPolicies
-│   └── psp/                           # Pod Security Policies
-└── scripts/
-    ├── convert-docker-compose.sh      # Convert docker-compose to k8s
-    ├── generate-helm-charts.sh        # Generate Helm charts
-    ├── setup-gitops.sh                # GitOps setup script
-    ├── deploy-canary.sh               # Canary deployment script
-    └── health-checks.sh               # Kubernetes health checks
+|-- README.md
+|-- DEPLOYMENT_GUIDE.md
+|-- STORAGE_ARCHITECTURE.md
+|-- STORAGE_COMPARISON.md
+|-- kind-cluster/
+|   |-- kind-config.yaml
+|   |-- setup-kind.sh
+|   `-- destroy-kind.sh
+|-- terraform/
+|   |-- main.tf
+|   |-- variables.tf
+|   |-- outputs.tf
+|   `-- providers.tf
+|-- kubernetes-manifests/
+|   |-- infrastructure/          # Level 0: PostgreSQL, Redis, MinIO, Kafka, LocalStack, secrets
+|   |-- data-ingestion/          # Level 1: Clinical Data Gateway, Kafka producer/consumer
+|   |-- data-processing/         # Level 2: Spark streaming and batch jobs
+|   |-- feature-engineering/     # Level 3: Feature store (PVC and S3 variants)
+|   |-- ml-pipeline/             # Level 4: MLflow, model training, model serving
+|   |-- orchestration/           # Level 5: Airflow and Airflow PostgreSQL
+|   |-- observability/           # Level 6: Monitoring service and Prometheus ServiceMonitors
+|   |-- production/              # HPA, PDB, resource quotas, ingress, Velero/backup CronJobs
+|   |-- storage/                 # StorageClasses, PersistentVolumes, backup CronJob
+|   `-- overlays/
+|       |-- development/
+|       |-- staging/
+|       `-- production/
+|-- helm-charts/
+|   `-- clinical-mlops/          # Umbrella chart with subcharts for Levels 0-6
+|-- argocd/
+|   |-- applications/            # 7 layer Application manifests
+|   `-- projects/
+|       `-- projects.yaml        # Dev, staging, production AppProjects and RBAC ConfigMap
+|-- argo-rollouts/
+|   |-- canary-strategies/       # clinical-gateway-canary.yaml
+|   |-- blue-green-strategies/   # clinical-gateway-bluegreen.yaml, model-serving-bluegreen.yaml
+|   `-- analysis-templates/      # analysis-templates.yaml
+|-- istio/
+|   |-- gateway/                 # main-gateway.yaml
+|   |-- virtual-services/        # airflow, clinical-gateway, grafana, mlflow
+|   |-- destination-rules/       # clinical-gateway, ml-pipeline
+|   `-- policies/                # authorization-policy.yaml, telemetry.yaml
+|-- github-actions/
+|   |-- ci-pipeline.yml
+|   `-- complete-cd-pipeline.yml
+|-- localstack/
+|   |-- LOCALSTACK_INTEGRATION.md
+|   |-- docker-compose.yml
+|   |-- init-scripts/            # 01-create-resources.sh, setup-services.sh
+|   `-- terraform/main.tf
+|-- security/
+|   |-- network-policies/network-policies.yaml
+|   |-- psp/pod-security-policies.yaml
+|   |-- snyk-config/snyk-policy.yaml
+|   `-- trivy-config/trivy-config.yaml
+`-- scripts/
+    |-- convert-docker-compose.sh
+    |-- deploy-all-layers.sh
+    |-- deploy-all-production.sh
+    |-- deploy-infrastructure.sh
+    |-- generate-secrets.sh
+    |-- setup-complete-gitops.sh
+    |-- setup-gitops.sh
+    `-- setup-minio-storage.sh
 ```
 
-## 🔄 GitOps Workflow
-
-### Development Workflow
-```
-Developer → PR → GitHub Actions (CI) → ArgoCD (CD) → Kubernetes
-```
-
-### Canary Deployment Strategy
-```yaml
-strategy:
-  canary:
-    steps:
-    - setWeight: 10    # 10% traffic to new version
-    - pause:
-        duration: 15m  # Monitor for 15 minutes
-    - setWeight: 50    # 50% traffic
-    - pause:
-        duration: 10m  # Monitor for 10 minutes
-    - setWeight: 100   # 100% traffic (full rollout)
-```
-
-### Blue-Green Deployment Strategy
-```yaml
-strategy:
-  blueGreen:
-    activeService: clinical-gateway-blue
-    previewService: clinical-gateway-green
-    autoPromotionEnabled: false  # Manual promotion for critical services
-```
-
-## 🎛️ Service Conversion Strategy
-
-### Phase 1: Infrastructure Services (Level 0)
-- **PostgreSQL**: Use Bitnami PostgreSQL Helm chart
-- **Redis**: Use Bitnami Redis Helm chart
-- **MinIO**: Use MinIO Operator
-- **Kafka**: Use Strimzi Kafka Operator
-
-### Phase 2: Application Services (Levels 1-6)
-- **Custom applications**: Convert to Kubernetes Deployments/Services
-- **Stateful services**: Use StatefulSets with PersistentVolumeClaims
-- **Batch jobs**: Use Kubernetes Jobs/CronJobs
-
-### Phase 3: Advanced Features
-- **Service Mesh**: Istio for traffic management
-- **Monitoring**: Prometheus Stack for Kubernetes monitoring
-- **Security**: Network policies, PSPs, security contexts
-
-## 🔧 Local Development Setup
-
-### Kind Cluster Configuration
-```yaml
-kind: Cluster
-apiVersion: kind.x-k8s.io/v1alpha4
-nodes:
-- role: control-plane
-  kubeadmConfigPatches:
-  - |
-    kind: InitConfiguration
-    nodeRegistration:
-      kubeletExtraArgs:
-        node-labels: "ingress-ready=true"
-  extraPortMappings:
-  - containerPort: 80
-    hostPort: 80
-    protocol: TCP
-  - containerPort: 443
-    hostPort: 443
-    protocol: TCP
-```
-
-### LocalStack Integration
-- **S3**: MinIO replacement for local development
-- **SQS/SNS**: Message queue simulation
-- **Secrets Manager**: Local secrets management
-
-## 🛡️ Security Implementation
-
-### Container Security
-- **Snyk**: Container vulnerability scanning
-- **Trivy**: Security scanning in CI/CD
-- **Image signing**: Cosign for container signing
-
-### Kubernetes Security
-- **Network Policies**: Restrict pod-to-pod communication
-- **Pod Security Standards**: Enforce security contexts
-- **RBAC**: Role-based access control
-- **Secrets Management**: External secrets operator
-
-## 📊 Monitoring & Observability
-
-### Kubernetes Monitoring
-- **Prometheus Stack**: Comprehensive monitoring
-- **Grafana**: Custom dashboards for each service
-- **Alerting**: Prometheus alerts for critical metrics
-
-### Application Monitoring
-- **Istio Metrics**: Service mesh observability
-- **Custom Metrics**: Application-specific monitoring
-- **Log Aggregation**: Fluentd + OpenSearch
-
-## 🚀 Implementation Roadmap
-
-### Week 1-2: Foundation
-1. Set up Kind cluster with LocalStack
-2. Convert infrastructure services to Kubernetes
-3. Create basic Helm charts
-4. Set up ArgoCD
-
-### Week 3-4: Applications
-1. Convert application services
-2. Implement service mesh with Istio
-3. Set up monitoring stack
-4. Create GitHub Actions workflows
-
-### Week 5-6: Advanced Features
-1. Implement canary deployments
-2. Set up security scanning
-3. Create deployment strategies
-4. Testing and validation
-
-### Week 7-8: Production Readiness
-1. Performance testing
-2. Security hardening
-3. Documentation
-4. Training and handover
-
-## ✅ Implementation Status
-
-### 🟢 Completed
-- **Level 0**: Infrastructure services (PostgreSQL, Redis, MinIO, Kafka)
-- **Level 1**: Data Ingestion (Clinical Gateway, Kafka producers/consumers)
-- **Level 2**: Data Processing (Spark streaming/batch)
-- **Level 3**: Feature Engineering (Feature store)
-- **Level 4**: ML Pipeline (MLflow, model training, model serving)
-- **Level 5**: Orchestration (Airflow)
-- **Level 6**: Observability (Monitoring service)
-- **Level 7**: Complete GitOps/Kubernetes deployment layer ✅
-  - ✅ Complete Helm charts structure with umbrella chart
-  - ✅ Istio service mesh with gateway, virtual services, destination rules
-  - ✅ Advanced deployment strategies (canary + blue-green)
-  - ✅ Security scanning (Snyk, Trivy) with network policies
-  - ✅ Terraform infrastructure as code for cloud deployments
-  - ✅ LocalStack integration for local AWS simulation
-  - ✅ Enhanced monitoring (Prometheus, Grafana, OpenSearch)
-  - ✅ Persistent volume configuration with automated backups
-  - ✅ Complete GitOps workflows with ArgoCD integration
-  - ✅ Production-ready CI/CD pipelines
-
-### 🎯 Success Metrics
-- **Deployment Speed**: 90% faster deployments with GitOps
-- **Reliability**: 99.9% uptime with canary deployments
-- **Security**: Zero critical vulnerabilities in production
-- **Developer Experience**: Single command local development setup
-- **Observability**: Real-time monitoring and alerting
-
-## 📋 Quick Start
+## Quick Start
 
 ### Prerequisites
 - Docker
-- kubectl
+- `kubectl`
+- Kind (for local clusters)
 - Helm (optional)
-- Kind (for local development)
 
-### Local Development Setup
+### Local Deployment with Kind
+
 ```bash
-# 1. Create Kind cluster (if not already running Docker Compose)
+# 1. Create the local Kind cluster (maps host ports 30080, 30443, 30300, 30900, 30560)
 ./kind-cluster/setup-kind.sh
 
-# 2. Deploy all layers with single command
+# 2. Deploy all layers
 ./scripts/deploy-all-layers.sh
 
-# OR deploy layers individually:
-# Deploy infrastructure services
+# Or deploy infrastructure and application layers individually:
 ./scripts/deploy-infrastructure.sh
-
-# Deploy application layers
 kubectl apply -f kubernetes-manifests/data-ingestion/
 kubectl apply -f kubernetes-manifests/data-processing/
 kubectl apply -f kubernetes-manifests/feature-engineering/
@@ -303,71 +119,68 @@ kubectl apply -f kubernetes-manifests/orchestration/
 kubectl apply -f kubernetes-manifests/observability/
 ```
 
-### GitOps Setup (Advanced)
+### Multi-Environment Kustomize Overlays
+
 ```bash
-# Install ArgoCD
+kubectl apply -k kubernetes-manifests/overlays/development
+kubectl apply -k kubernetes-manifests/overlays/staging
+kubectl apply -k kubernetes-manifests/overlays/production
+```
+
+### ArgoCD Setup
+
+```bash
 kubectl create namespace argocd
 kubectl apply -n argocd -f https://raw.githubusercontent.com/argoproj/argo-cd/stable/manifests/install.yaml
 
-# Deploy applications via GitOps
+# Apply RBAC projects and layer applications
+kubectl apply -f argocd/projects/projects.yaml
 kubectl apply -f argocd/applications/
 ```
 
-### Canary Deployment Example
+## Deployment Strategies
+
+### Canary Rollout
+
+Configured in `argo-rollouts/canary-strategies/clinical-gateway-canary.yaml` using Istio traffic routing (`clinical-gateway-vs`) with 10% and 50% steps and Prometheus analysis checks:
+
 ```bash
-# Deploy with canary strategy
+kubectl apply -f argo-rollouts/analysis-templates/analysis-templates.yaml
 kubectl apply -f argo-rollouts/canary-strategies/clinical-gateway-canary.yaml
 ```
 
-## 🔗 Related Documentation
+### Blue-Green Rollout
 
-- [Level 0-6 Architecture](../docs/product-requirement/ARCHITECTURE_PLAN.md)
-- [Docker Compose Setup](../docker-compose.yml)
-- [GitHub Actions Workflows](../.github/workflows/)
+Configured in `argo-rollouts/blue-green-strategies/clinical-gateway-bluegreen.yaml` and `model-serving-bluegreen.yaml` with `activeService`, `previewService`, and manual promotion (`autoPromotionEnabled: false`):
 
----
-
-**Ready to transform your deployment strategy?** Start with the [Quick Start](#quick-start) guide above!
-
----
-
-## 🗄️ Storage Architecture
-
-The platform uses a **hybrid storage strategy** combining block storage (PVCs) and object storage (MinIO S3) for optimal performance and cost:
-
-### Block Storage (PVCs) - 50Gi Total
-- **PostgreSQL** (MLflow + Airflow): Metadata, state (20Gi)
-- **Redis**: Online features, cache (5Gi)
-- **Kafka**: Message queue (20Gi)
-- **Zookeeper**: Coordination (5Gi)
-
-**Why**: Low latency (<1ms), high IOPS, ACID transactions
-
-### Object Storage (MinIO S3) - Unlimited
-- **MLflow Artifacts**: Model files, plots, metrics
-- **Model Artifacts**: Production model versions
-- **Airflow Logs**: Task execution logs (30d retention)
-- **Feature Store**: Offline features (parquet)
-- **Backups**: Database dumps, snapshots
-
-**Why**: Scalable, cost-efficient (72% cheaper), versioning, cloud-ready
-
-### Quick Setup
 ```bash
-# Setup MinIO buckets and configure S3 storage
+kubectl apply -f argo-rollouts/blue-green-strategies/clinical-gateway-bluegreen.yaml
+```
+
+## Storage Overview
+
+The manifests split storage between Kubernetes PersistentVolumeClaims (block storage) and MinIO S3 (object storage):
+
+- **Block storage (PVCs, ~50Gi total)**: PostgreSQL for MLflow (10Gi), PostgreSQL for Airflow (10Gi), Redis (5Gi), Kafka (20Gi), Zookeeper (5Gi).
+- **Object storage (MinIO S3)**: `mlflow-artifacts`, `model-artifacts`, `airflow-logs`, `feature-store`, `training-data`, `backups`, and `kubernetes-volumes`.
+
+Configure MinIO buckets and deploy the S3-backed manifests:
+
+```bash
 ./scripts/setup-minio-storage.sh
 
-# Deploy S3-enabled services
 kubectl apply -f kubernetes-manifests/ml-pipeline/mlflow-s3.yaml
 kubectl apply -f kubernetes-manifests/orchestration/airflow-s3-logs.yaml
 kubectl apply -f kubernetes-manifests/feature-engineering/feature-store-s3.yaml
 kubectl apply -f kubernetes-manifests/ml-pipeline/model-serving-s3.yaml
 ```
 
-### Documentation
-- [Storage Architecture](STORAGE_ARCHITECTURE.md) - Complete guide
-- [Storage Comparison](STORAGE_COMPARISON.md) - PVC vs S3 analysis
+## Documentation
 
----
-
-**Ready to transform your deployment strategy?** Start with the [Quick Start](#quick-start) guide above!
+- [Deployment Guide](DEPLOYMENT_GUIDE.md) - Step-by-step deployment, operational manifests, ArgoCD, Istio, and troubleshooting
+- [Storage Architecture](STORAGE_ARCHITECTURE.md) - Hybrid PVC and MinIO S3 configuration and backup procedures
+- [Storage Comparison](STORAGE_COMPARISON.md) - PVC vs S3 tradeoffs, data flows, and Prometheus alerts
+- [LocalStack Integration](localstack/LOCALSTACK_INTEGRATION.md) - Local emulation for non-S3 AWS services
+- [Level 0-6 Architecture](../docs/product-requirement/ARCHITECTURE_PLAN.md)
+- [Docker Compose Setup](../docker-compose.yml)
+- [GitHub Actions Workflows](../.github/workflows/)

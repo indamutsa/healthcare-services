@@ -27,18 +27,18 @@ ensure_ml_pipeline_dependencies() {
         local name="${LEVEL_NAMES[$dependency]}"
 
         if [ -z "$handler" ]; then
-            echo -e "  ${YELLOW}⚠️  No auto-start handler defined for Level $dependency (${name})${NC}"
+            echo -e "  ${YELLOW}[WARN] No auto-start handler defined for Level $dependency (${name})${NC}"
             continue
         fi
 
         if ! check_level_running "$dependency"; then
-            echo -e "  ${YELLOW}⚠️  Dependency: Level $dependency (${name}) not running${NC}"
-            echo -e "  ${CYAN}→ Auto-starting Level $dependency...${NC}"
+            echo -e "  ${YELLOW}[WARN] Dependency: Level $dependency (${name}) not running${NC}"
+            echo -e "  ${CYAN}-> Auto-starting Level $dependency...${NC}"
             echo ""
             "$handler" false
             echo ""
         else
-            echo -e "  ${GREEN}✓ Dependency: Level $dependency (${name}) running${NC}"
+            echo -e "  ${GREEN}[OK] Dependency: Level $dependency (${name}) running${NC}"
         fi
     done
 }
@@ -66,7 +66,7 @@ start_ml_pipeline() {
         echo "Level 4 Services:"
         for service in ${LEVEL_SERVICES[4]}; do
             if check_service_running "$service"; then
-                echo -e "  ${GREEN}✓${NC} $service"
+                echo -e "  ${GREEN}[OK]${NC} $service"
             fi
         done
         echo ""
@@ -78,12 +78,12 @@ start_ml_pipeline() {
     for service in ${LEVEL_SERVICES[4]}; do
         if check_service_running "$service"; then
             if [ "$force_recreate" = true ]; then
-                echo -e "    • $service ${YELLOW}[RESTARTING]${NC}"
+                echo -e "    - $service ${YELLOW}[RESTARTING]${NC}"
             else
-                echo -e "    • $service ${GREEN}[ALREADY RUNNING]${NC}"
+                echo -e "    - $service ${GREEN}[ALREADY RUNNING]${NC}"
             fi
         else
-            echo -e "    • $service ${BLUE}[STARTING]${NC}"
+            echo -e "    - $service ${BLUE}[STARTING]${NC}"
         fi
     done
     echo ""
@@ -97,28 +97,28 @@ start_ml_pipeline() {
     local mlflow_url="http://localhost:${MLFLOW_TRACKING_PORT}"
 
     echo ""
-    echo -e "  ${GREEN}✓ Level 4 started${NC}"
+    echo -e "  ${GREEN}[OK] Level 4 started${NC}"
     echo ""
     echo "Next Steps:"
-    echo "  • MLflow UI:     ${mlflow_url}"
-    echo "  • Model API:     http://localhost:8000"
-    echo "  • Run training:  ./pipeline-manager.sh --level 4 --run-training"
+    echo "  - MLflow UI:     ${mlflow_url}"
+    echo "  - Model API:     http://localhost:8000"
+    echo "  - Run training:  ./pipeline-manager.sh --level 4 --run-training"
 }
 
 stop_ml_pipeline() {
     local remove_volumes=${1:-true}
     local cascade=${2:-true}
 
-    print_header "🔻 Cascade Stop: Level 4 → 3 → 2 → 1 → 0"
+    print_header "Cascade Stop: Level 4 -> 3 -> 2 -> 1 -> 0"
     print_level_header 4 "Stopping"
 
     if check_level_running 4; then
         echo "Services to stop:"
         for service in ${LEVEL_SERVICES[4]}; do
             if check_service_running "$service"; then
-                echo -e "  • $service ${RED}[STOPPING]${NC}"
+                echo -e "  - $service ${RED}[STOPPING]${NC}"
             else
-                echo -e "  • $service ${YELLOW}[ALREADY STOPPED]${NC}"
+                echo -e "  - $service ${YELLOW}[ALREADY STOPPED]${NC}"
             fi
         done
         echo ""
@@ -140,7 +140,7 @@ stop_ml_pipeline() {
         echo ""
         stop_feature_engineering "$remove_volumes" "$cascade"
         echo ""
-        log_success "Cascade stop complete (Levels 4 → 0 stopped)"
+        log_success "Cascade stop complete (Levels 4 -> 0 stopped)"
     else
         echo ""
         log_success "Level 4 stopped (no cascade)"
@@ -148,7 +148,7 @@ stop_ml_pipeline() {
 }
 
 rebuild_ml_pipeline() {
-    print_header "🔨 Rebuilding ML Pipeline (Level 4)"
+    print_header "Rebuilding ML Pipeline (Level 4)"
 
     echo -e "${YELLOW}This will:${NC}"
     echo "  1. Stop ML pipeline services (cascade)"
@@ -165,7 +165,7 @@ rebuild_ml_pipeline() {
     log_info "Step 3: Starting with force recreate..."
     start_ml_pipeline true
 
-    log_success "ML Pipeline rebuild complete!"
+    log_success "ML Pipeline rebuild complete"
 }
 
 show_ml_pipeline_status() {
@@ -180,9 +180,9 @@ show_ml_pipeline_status() {
     echo "Services:"
     for service in $services; do
         if check_service_running "$service"; then
-            echo -e "  ${GREEN}✓${NC} $service"
+            echo -e "  ${GREEN}[OK]${NC} $service"
         else
-            echo -e "  ${RED}✗${NC} $service"
+            echo -e "  ${RED}[FAIL]${NC} $service"
         fi
     done
 
@@ -190,11 +190,11 @@ show_ml_pipeline_status() {
     echo "Status: $running_count/$total_count services running"
 
     if [ "$running_count" -eq "$total_count" ] && [ "$total_count" -gt 0 ]; then
-        echo -e "${GREEN}✓ ML Pipeline is fully operational${NC}"
+        echo -e "${GREEN}[OK] ML Pipeline is running${NC}"
     elif [ "$running_count" -gt 0 ]; then
-        echo -e "${YELLOW}⚠ ML Pipeline is partially running${NC}"
+        echo -e "${YELLOW}[WARN] ML Pipeline is partially running${NC}"
     else
-        echo -e "${RED}✗ ML Pipeline is stopped${NC}"
+        echo -e "${RED}[FAIL] ML Pipeline is stopped${NC}"
     fi
 
     echo ""
@@ -213,16 +213,16 @@ show_ml_pipeline_urls() {
     local mlflow_url="http://localhost:${MLFLOW_TRACKING_PORT}"
 
     if check_service_running mlflow-server; then
-        echo -e "  ${GREEN}✓${NC} MLflow Tracking UI: ${mlflow_url}"
+        echo -e "  ${GREEN}[OK]${NC} MLflow Tracking UI: ${mlflow_url}"
     else
-        echo -e "  ${RED}✗${NC} MLflow Tracking UI: ${mlflow_url}"
+        echo -e "  ${RED}[FAIL]${NC} MLflow Tracking UI: ${mlflow_url}"
     fi
 
     if check_service_running model-serving; then
-        echo -e "  ${GREEN}✓${NC} Model Serving API:  http://localhost:8000"
+        echo -e "  ${GREEN}[OK]${NC} Model Serving API:  http://localhost:8000"
         echo "    Swagger docs:           http://localhost:8000/docs"
     else
-        echo -e "  ${RED}✗${NC} Model Serving API:  http://localhost:8000"
+        echo -e "  ${RED}[FAIL]${NC} Model Serving API:  http://localhost:8000"
     fi
 
     echo ""
@@ -231,7 +231,7 @@ show_ml_pipeline_urls() {
 
 # Run ML training job on demand
 run_ml_training_job() {
-    print_header "🎯 Running ML Training Pipeline"
+    print_header "Running ML Training Pipeline"
 
     if ! check_level_running 4; then
         log_warning "Level 4 services are not running - auto-starting prerequisites"

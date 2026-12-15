@@ -17,16 +17,16 @@ run_data_processing_check() {
     echo -n "  Testing: $test_name ... "
 
     if eval "$command" > /dev/null 2>&1; then
-        echo -e "${GREEN}✓ PASS${NC}"
+        echo -e "${GREEN}[OK] PASS${NC}"
         ((DATA_PROCESSING_CHECKS_PASSED++))
         return 0
     else
         if [ "$is_warning" = true ]; then
-            echo -e "${YELLOW}⚠ WARNING${NC}"
+            echo -e "${YELLOW}[WARN] WARNING${NC}"
             ((DATA_PROCESSING_CHECKS_WARNING++))
             return 1
         else
-            echo -e "${RED}✗ FAIL${NC}"
+            echo -e "${RED}[FAIL]${NC}"
             ((DATA_PROCESSING_CHECKS_FAILED++))
             return 1
         fi
@@ -80,7 +80,7 @@ check_spark_streaming() {
             "docker logs spark-streaming 2>&1 | grep -q 'Streaming job started'" \
             true || true
     else
-        echo -e "  ${YELLOW}⚠${NC} Spark streaming job not running (optional)"
+        echo -e "  ${YELLOW}[WARN]${NC} Spark streaming job not running (optional)"
     fi
 
     echo ""
@@ -99,7 +99,7 @@ check_spark_batch() {
             "docker logs spark-batch 2>&1 | grep -q 'Batch job completed'" \
             true || true
     else
-        echo -e "  ${YELLOW}⚠${NC} Spark batch job not running (on-demand)"
+        echo -e "  ${YELLOW}[WARN]${NC} Spark batch job not running (on-demand)"
     fi
 
     echo ""
@@ -126,13 +126,13 @@ run_data_processing_health_checks() {
     echo ""
 
     if [ $DATA_PROCESSING_CHECKS_FAILED -eq 0 ] && [ $DATA_PROCESSING_CHECKS_WARNING -eq 0 ]; then
-        echo -e "${GREEN}✓ Data Processing is perfectly healthy!${NC}"
+        echo -e "${GREEN}[OK] Data Processing is healthy${NC}"
         return 0
     elif [ $DATA_PROCESSING_CHECKS_FAILED -eq 0 ]; then
-        echo -e "${YELLOW}⚠ Data Processing is operational with some warnings${NC}"
+        echo -e "${YELLOW}[WARN] Data Processing is operational with some warnings${NC}"
         return 0
     else
-        echo -e "${RED}✗ Data Processing has issues that need attention${NC}"
+        echo -e "${RED}[FAIL] Data Processing has issues that need attention${NC}"
         return 1
     fi
 }
@@ -146,9 +146,9 @@ quick_data_processing_status() {
 
     for service in $services; do
         if check_service_running "$service"; then
-            echo -e "  ${GREEN}✓${NC} $service"
+            echo -e "  ${GREEN}[OK]${NC} $service"
         else
-            echo -e "  ${RED}✗${NC} $service"
+            echo -e "  ${RED}[FAIL]${NC} $service"
         fi
     done
 

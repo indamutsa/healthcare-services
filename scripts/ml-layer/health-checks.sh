@@ -18,16 +18,16 @@ run_ml_pipeline_check() {
     echo -n "  Testing: $description ... "
 
     if eval "$command" > /dev/null 2>&1; then
-        echo -e "${GREEN}✓ PASS${NC}"
+        echo -e "${GREEN}[OK] PASS${NC}"
         ((ML_PIPELINE_CHECKS_PASSED++))
         return 0
     fi
 
     if [ "$is_warning" = true ]; then
-        echo -e "${YELLOW}⚠ WARNING${NC}"
+        echo -e "${YELLOW}[WARN] WARNING${NC}"
         ((ML_PIPELINE_CHECKS_WARNING++))
     else
-        echo -e "${RED}✗ FAIL${NC}"
+        echo -e "${RED}[FAIL]${NC}"
         ((ML_PIPELINE_CHECKS_FAILED++))
     fi
     return 1
@@ -133,13 +133,13 @@ run_ml_pipeline_health_checks() {
     echo ""
 
     if [ $ML_PIPELINE_CHECKS_FAILED -eq 0 ] && [ $ML_PIPELINE_CHECKS_WARNING -eq 0 ]; then
-        echo -e "${GREEN}✓ ML Pipeline is fully operational${NC}"
+        echo -e "${GREEN}[OK] ML Pipeline is healthy${NC}"
         return 0
     elif [ $ML_PIPELINE_CHECKS_FAILED -eq 0 ]; then
-        echo -e "${YELLOW}⚠ ML Pipeline operational with warnings${NC}"
+        echo -e "${YELLOW}[WARN] ML Pipeline operational with warnings${NC}"
         return 0
     else
-        echo -e "${RED}✗ ML Pipeline issues detected${NC}"
+        echo -e "${RED}[FAIL] ML Pipeline issues detected${NC}"
         return 1
     fi
 }
@@ -151,9 +151,9 @@ quick_ml_pipeline_status() {
 
     for service in ${LEVEL_SERVICES[4]}; do
         if check_service_running "$service"; then
-            echo -e "  ${GREEN}✓${NC} $service"
+            echo -e "  ${GREEN}[OK]${NC} $service"
         else
-            echo -e "  ${RED}✗${NC} $service"
+            echo -e "  ${RED}[FAIL]${NC} $service"
         fi
     done
 

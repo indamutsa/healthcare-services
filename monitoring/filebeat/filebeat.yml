@@ -81,7 +81,7 @@ processors:
           }
         }
 
-# Output to OpenSearch directly for production
+# Output directly to OpenSearch
 output.elasticsearch:
   hosts: ["opensearch:9200"]
   index: "clinical-mlops-logs-%{+yyyy.MM.dd}"

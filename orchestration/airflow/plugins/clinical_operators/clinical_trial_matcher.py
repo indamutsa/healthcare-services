@@ -35,9 +35,9 @@ class ClinicalTrialMatcherOperator(BaseOperator):
         self,
         patient_data_path: str,
         trial_database_path: str,
+        output_path: str,
         matching_algorithm: str = "criteria_based",
         max_matches_per_patient: int = 5,
-        output_path: str,
         connection_id: str = "minio_storage",
         *args,
         **kwargs
@@ -64,7 +64,7 @@ class ClinicalTrialMatcherOperator(BaseOperator):
             total_matches = matching_results["total_matches"]
             avg_matches_per_patient = total_matches / total_patients if total_patients > 0 else 0
 
-            self.log.info(f"Matching completed successfully!")
+            self.log.info(f"Patient matching simulation completed")
             self.log.info(f"Processed {total_patients} patients")
             self.log.info(f"Generated {total_matches} total matches")
             self.log.info(f"Average matches per patient: {avg_matches_per_patient:.2f}")
@@ -131,4 +131,4 @@ class ClinicalTrialMatcherOperator(BaseOperator):
     def _save_matching_results(self, results: Dict[str, Any]):
         """Save matching results to storage"""
         self.log.info(f"Saving matching results to: {self.output_path}")
-        # In production, this would save to MinIO/S3 or database
+        # Return a sample storage path.

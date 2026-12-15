@@ -1,75 +1,21 @@
-# Feature Engineering Pipeline
+# Feature engineering
 
-Generate 120+ ML features from clinical trial data.
+The PySpark pipeline builds rolling vital-sign statistics, lab and medication features, patient context and derived features. [features.yaml](config/features.yaml) defines feature groups, 1-, 6- and 24-hour rolling windows and the 24-hour adverse-event label window. Lab, medication and adverse-event inputs are optional in the pipeline. Vitals are required.
 
-## Quick Start
+From the repository root:
+
 ```bash
-# Start feature engineering
-docker-compose --profile feature-engineering up -d
-
-# Monitor progress
-./scripts/monitor_pipeline.sh
-
-# Test the pipeline
-./scripts/test_end_to_end.sh
+./pipeline-manager.sh --start --level 3
+docker compose logs --tail 50 feature-engineering
+./pipeline-manager.sh --monitor-feature-pipeline --level 3
 ```
 
-## Testing & Visualization
-```bash
-# Test feature stores
-./scripts/test_feature_store.sh
+Set `PROCESS_DATE` before starting the feature-engineering service to select a date. The application defaults to the current UTC date.
 
-# Visualize features for a date
-./scripts/visualize_features.sh 2025-10-07
+| Output | Location |
+| --- | --- |
+| Offline features | Snappy-compressed Parquet at `s3a://clinical-mlops/features/offline/date=YYYY-MM-DD/` |
+| Online features | Redis hash at `patient:{patient_id}:features`, with a configured TTL of 72 hours |
+| Feature metadata | `/app/data/feature_metadata.json` in the container |
 
-# Query specific patient
-./scripts/query_features.sh PT00042 2025-10-07
-
-# Compare stores
-./scripts/compare_stores.sh 2025-10-07
-```
-
-## Feature Store Access
-
-### Offline Store (MinIO)
-- **Location**: `s3://clinical-mlops/features/offline/`
-- **Format**: Parquet (compressed)
-- **Access**: Via Spark or AWS CLI
-
-### Online Store (Redis)
-- **Location**: `redis://localhost:6379`
-- **Key Pattern**: `patient:{patient_id}:features`
-- **TTL**: 48 hours
-- **UI**: http://localhost:5540
-
-## Generated Features
-
-- **Temporal Features**: 60+ (rolling windows: 1h, 6h, 24h)
-- **Lab Features**: 25+ (latest values, trends, abnormal counts)
-- **Medication Features**: 10+ (current meds, interactions)
-- **Context Features**: 5+ (demographics, trial info)
-- **Derived Features**: 20+ (interactions, scores)
-
-Total: **120+ features**
-
-## Outputs
-
-- **Offline Store**: Parquet files partitioned by date
-- **Online Store**: Redis hashes with latest features
-- **Metadata**: `data/feature_metadata.json`
-- **Visualizations**: `visualizations/` directory
-
-```sh
-# 1. Start Redis UI
-docker-compose up -d redis-insight
-
-# 2. Access Redis UI at http://localhost:5540
-
-# 3. Run tests
-cd applications/feature-engineering
-./scripts/test_feature_store.sh
-./scripts/test_end_to_end.sh
-
-# 4. Visualize features
-./scripts/visualize_features.sh 2025-10-07
-```
+Query the offline store with `./pipeline-manager.sh --query-offline-features --level 3`. Query an online patient with `./pipeline-manager.sh --query-online-features PT00042 --level 3` or use Redis Insight at http://localhost:5540. See the [feature-store design](../../docs/product-requirement/feature-store.md) for read and write paths.

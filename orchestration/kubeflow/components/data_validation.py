@@ -25,7 +25,7 @@ def validate_data(
     import json
     from collections import namedtuple
 
-    print(f"Validating data: {input_data_path}")
+    print(f"Simulating data validation: {input_data_path}")
     print(f"Validation rules: {validation_rules_path}")
 
     # Placeholder validation logic
@@ -44,7 +44,7 @@ def validate_data(
 
     is_valid = validation_report["invalid_records"] < 200
 
-    print(f"Validation complete")
+    print(f"Validation simulation complete")
     print(f"Valid: {is_valid}")
     print(f"Report: {json.dumps(validation_report, indent=2)}")
 
@@ -59,4 +59,4 @@ if __name__ == '__main__':
     result = validate_data(
         input_data_path="/data/clinical_data.parquet"
     )
-    print(f"Validation complete: {result}")
+    print(f"Validation simulation complete: {result}")

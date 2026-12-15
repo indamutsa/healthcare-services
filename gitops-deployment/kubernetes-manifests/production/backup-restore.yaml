@@ -189,7 +189,7 @@ spec:
               LATEST_BACKUP=$(ls -t /backup/postgres-mlflow-*.sql.gz | head -1)
 
               if [ -z "$LATEST_BACKUP" ]; then
-                echo "ERROR: No backup found!"
+                echo "ERROR: No backup found."
                 exit 1
               fi
 
@@ -197,9 +197,9 @@ spec:
               gunzip -c $LATEST_BACKUP | psql -h postgres-test -U test -d test_restore
 
               if [ $? -eq 0 ]; then
-                echo "✅ Backup verification successful"
+                echo "[OK] Backup verification successful"
               else
-                echo "❌ Backup verification failed"
+                echo "[FAIL] Backup verification failed"
                 exit 1
               fi
             volumeMounts:

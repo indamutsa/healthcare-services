@@ -43,7 +43,7 @@ class FeatureStoreLoader:
 
         spark.sparkContext.setLogLevel("WARN")
         
-        print("✓ Spark session initialized")
+        print("[OK] Spark session initialized")
         return spark
     
     def load_data(self) -> pd.DataFrame:
@@ -78,9 +78,9 @@ class FeatureStoreLoader:
             # Convert to pandas
             df = df_spark.toPandas()
             
-            print(f"✓ Loaded {len(df):,} records")
-            print(f"✓ Columns: {len(df.columns)}")
-            print(f"✓ Memory: {df.memory_usage(deep=True).sum() / 1024**2:.2f} MB")
+            print(f"[OK] Loaded {len(df):,} records")
+            print(f"[OK] Columns: {len(df.columns)}")
+            print(f"[OK] Memory: {df.memory_usage(deep=True).sum() / 1024**2:.2f} MB")
             
             # Basic data quality checks
             self._validate_data(df)
@@ -88,7 +88,7 @@ class FeatureStoreLoader:
             return df
             
         except Exception as e:
-            print(f"✗ Error loading data: {e}")
+            print(f"[FAIL] Error loading data: {e}")
             raise
     
     def _validate_data(self, df: pd.DataFrame):
@@ -104,7 +104,7 @@ class FeatureStoreLoader:
         high_missing_cols = missing_pct[missing_pct > 50]
 
         if len(high_missing_cols) > 0:
-            print(f"⚠ Warning: {len(high_missing_cols)} columns have >50% missing values")
+            print(f"[WARN] {len(high_missing_cols)} columns have >50% missing values")
             self.data_quality_warnings['high_missing_values'] = {
                 'n_columns': len(high_missing_cols),
                 'max_missing_pct': float(missing_pct.max()),
@@ -114,7 +114,7 @@ class FeatureStoreLoader:
         # Check for columns with all same values
         constant_cols = [col for col in df.columns if df[col].nunique() <= 1]
         if len(constant_cols) > 0:
-            print(f"⚠ Warning: {len(constant_cols)} columns have constant values")
+            print(f"[WARN] {len(constant_cols)} columns have constant values")
             self.data_quality_warnings['constant_columns'] = {
                 'n_columns': len(constant_cols),
                 'columns': constant_cols[:10]  # Top 10
@@ -128,7 +128,7 @@ class FeatureStoreLoader:
 
         imbalance_ratio = target_dist.min() / target_dist.max()
         if imbalance_ratio < 0.01:
-            print(f"⚠ Warning: Severe class imbalance detected (ratio: {imbalance_ratio:.4f})")
+            print(f"[WARN] Severe class imbalance detected (ratio: {imbalance_ratio:.4f})")
             self.data_quality_warnings['class_imbalance'] = {
                 'imbalance_ratio': float(imbalance_ratio),
                 'minority_class_pct': float(target_dist.min())
@@ -138,7 +138,7 @@ class FeatureStoreLoader:
         n_duplicates = df.duplicated().sum()
         if n_duplicates > 0:
             dup_pct = n_duplicates / len(df) * 100
-            print(f"⚠ Warning: {n_duplicates} duplicate rows ({dup_pct:.2f}%)")
+            print(f"[WARN] {n_duplicates} duplicate rows ({dup_pct:.2f}%)")
             self.data_quality_warnings['duplicate_rows'] = {
                 'n_duplicates': int(n_duplicates),
                 'duplicate_pct': float(dup_pct)
@@ -200,9 +200,9 @@ class FeatureStoreLoader:
         # Handle infinite values
         X.replace([np.inf, -np.inf], np.nan, inplace=True)
         
-        print(f"✓ Features: {X.shape[1]} columns")
-        print(f"✓ Samples: {len(X):,} rows")
-        print(f"✓ Target: {y.name}")
+        print(f"[OK] Features: {X.shape[1]} columns")
+        print(f"[OK] Samples: {len(X):,} rows")
+        print(f"[OK] Target: {y.name}")
         print(f"  Positive: {y.sum():,} ({y.mean():.2%})")
         print(f"  Negative: {(~y.astype(bool)).sum():,} ({1-y.mean():.2%})")
         
@@ -271,4 +271,4 @@ class FeatureStoreLoader:
         """Close Spark session."""
         if self.spark:
             self.spark.stop()
-            print("✓ Spark session closed")
+            print("[OK] Spark session closed")

@@ -29,13 +29,12 @@ def train_model(
     import json
     from collections import namedtuple
 
-    print(f"Training {model_type} model...")
+    print(f"Simulating {model_type} training")
     print(f"Training data: {training_data_path}")
     print(f"Validation data: {validation_data_path}")
     print(f"Hyperparameters: {hyperparameters}")
 
-    # Placeholder training logic
-    # In production, this would load data, train model, and save artifacts
+    # Return fixture metrics without reading data or writing artifacts.
 
     metrics = {
         "accuracy": 0.85,
@@ -44,8 +43,8 @@ def train_model(
         "f1_score": 0.85
     }
 
-    print(f"Model trained successfully")
-    print(f"Metrics: {json.dumps(metrics, indent=2)}")
+    print(f"Training simulation complete")
+    print(f"Sample metrics: {json.dumps(metrics, indent=2)}")
 
     outputs = namedtuple('Outputs', ['model_path', 'metrics'])
     return outputs(output_model_path, metrics)
@@ -58,4 +57,4 @@ if __name__ == '__main__':
         validation_data_path="/data/val.parquet",
         model_type="random_forest"
     )
-    print(f"Training complete: {result}")
+    print(f"Training simulation result: {result}")

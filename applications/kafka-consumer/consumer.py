@@ -165,11 +165,11 @@ class ClinicalDataConsumer:
                 del self.batch_start_times[topic]
             
             logger.info(
-                f"✓ Flushed batch: topic={topic}, size={len(batch)}, key={s3_key}"
+                f"[OK] Flushed batch: topic={topic}, size={len(batch)}, key={s3_key}"
             )
             
         except Exception as e:
-            logger.error(f"✗ Failed to flush batch for {topic}: {e}")
+            logger.error(f"[FAIL] Failed to flush batch for {topic}: {e}")
             self.stats["errors"] += 1
             # Don't clear batch or commit - will retry on next flush attempt
     
@@ -186,7 +186,7 @@ class ClinicalDataConsumer:
         Main consumer loop.
         Consumes messages and writes batched data to MinIO.
         """
-        logger.info("🚀 Starting clinical data consumer...")
+        logger.info("[INFO] Starting clinical data consumer...")
         logger.info(f"Consuming from topics: {', '.join(self.topics)}")
         
         try:
@@ -221,16 +221,16 @@ class ClinicalDataConsumer:
                 # Log progress every 1000 messages
                 if self.stats["messages_consumed"] % 1000 == 0:
                     logger.info(
-                        f"📊 Consumed {self.stats['messages_consumed']} messages, "
+                        f"[INFO] Consumed {self.stats['messages_consumed']} messages, "
                         f"written {self.stats['batches_written']} batches, "
                         f"errors: {self.stats['errors']}"
                     )
         
         except KeyboardInterrupt:
-            logger.info("⏸️  Interrupted by user")
+            logger.info("[INFO] Interrupted by user")
         
         except Exception as e:
-            logger.error(f"✗ Consumer error: {e}", exc_info=True)
+            logger.error(f"[FAIL] Consumer error: {e}", exc_info=True)
         
         finally:
             # Graceful shutdown
@@ -239,7 +239,7 @@ class ClinicalDataConsumer:
             self.consumer.close()
             
             logger.info(
-                f"✅ Consumer stopped. Final stats: "
+                f"[OK] Consumer stopped. Final stats: "
                 f"messages={self.stats['messages_consumed']}, "
                 f"batches={self.stats['batches_written']}, "
                 f"errors={self.stats['errors']}"
@@ -278,13 +278,13 @@ if __name__ == "__main__":
     logger.info("Clinical MLOps - Kafka Consumer")
     logger.info("=" * 60)
     logger.info(f"Configuration:")
-    logger.info(f"  • Kafka Brokers: {bootstrap_servers}")
-    logger.info(f"  • Consumer Group: {group_id}")
-    logger.info(f"  • Topics: {', '.join(topics)}")
-    logger.info(f"  • S3 Endpoint: {s3_endpoint}")
-    logger.info(f"  • S3 Bucket: {s3_bucket}")
-    logger.info(f"  • Batch Size: {max_batch_size}")
-    logger.info(f"  • Max Wait: {max_wait_seconds}s")
+    logger.info(f"  [INFO] Kafka Brokers: {bootstrap_servers}")
+    logger.info(f"  [INFO] Consumer Group: {group_id}")
+    logger.info(f"  [INFO] Topics: {', '.join(topics)}")
+    logger.info(f"  [INFO] S3 Endpoint: {s3_endpoint}")
+    logger.info(f"  [INFO] S3 Bucket: {s3_bucket}")
+    logger.info(f"  [INFO] Batch Size: {max_batch_size}")
+    logger.info(f"  [INFO] Max Wait: {max_wait_seconds}s")
     logger.info("=" * 60)
     
     # Create and run consumer

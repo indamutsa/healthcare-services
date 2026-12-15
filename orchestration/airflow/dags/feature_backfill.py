@@ -114,7 +114,7 @@ default_args = {
 with DAG(
     'feature_backfill',
     default_args=default_args,
-    description='Backfill feature store with historical clinical data',
+    description='Simulated feature store backfill',
     schedule_interval=None,  # Manual trigger only
     catchup=False,
     tags=['clinical_trials', 'feature_store', 'backfill'],

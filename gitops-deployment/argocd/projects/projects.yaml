@@ -141,7 +141,7 @@ metadata:
   name: clinical-mlops-production
   namespace: argocd
 spec:
-  description: Production environment for Clinical MLOps Platform (HIPAA-compliant)
+  description: Production environment for Clinical MLOps Platform
 
   sourceRepos:
   - 'https://github.com/your-org/clinical-trials-service.git'  # Only specific repo

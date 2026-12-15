@@ -27,9 +27,9 @@ print_level_header() {
     local level=$1
     local action=$2
     echo ""
-    echo -e "${CYAN}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
+    echo -e "${CYAN}========================================${NC}"
     echo -e "${CYAN}Level $level: ${LEVEL_NAMES[$level]} ($action)${NC}"
-    echo -e "${CYAN}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
+    echo -e "${CYAN}========================================${NC}"
     echo ""
 }
 
@@ -83,9 +83,9 @@ check_level_running() {
 get_level_status() {
     local level=$1
     if check_level_running "$level"; then
-        echo -e "${GREEN}✓ RUNNING${NC}"
+        echo -e "${GREEN}[OK] RUNNING${NC}"
     else
-        echo -e "${RED}✗ STOPPED${NC}"
+        echo -e "${RED}[FAIL] STOPPED${NC}"
     fi
 }
 

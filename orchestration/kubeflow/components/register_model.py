@@ -30,7 +30,7 @@ def register_model(
     from collections import namedtuple
     from datetime import datetime
 
-    print(f"Registering model: {model_name}")
+    print(f"Simulating model registration: {model_name}")
     print(f"Model path: {model_path}")
     print(f"MLflow URI: {mlflow_tracking_uri}")
     print(f"Tags: {json.dumps(tags or {}, indent=2)}")
@@ -41,8 +41,8 @@ def register_model(
 
     model_uri = f"models:/{model_name}/{model_version}"
 
-    print(f"Model registered successfully")
-    print(f"Model URI: {model_uri}")
+    print(f"Registration simulation complete")
+    print(f"Sample model URI: {model_uri}")
     print(f"Model version: {model_version}")
 
     outputs = namedtuple('Outputs', ['model_uri', 'model_version'])
@@ -54,4 +54,4 @@ if __name__ == '__main__':
         model_path="/models/clinical_model.pkl",
         model_name="clinical_trial_predictor"
     )
-    print(f"Registration complete: {result}")
+    print(f"Registration simulation result: {result}")

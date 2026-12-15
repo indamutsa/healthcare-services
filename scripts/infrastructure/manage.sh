@@ -29,7 +29,7 @@ start_infrastructure() {
         echo "Services:"
         for service in ${LEVEL_SERVICES[0]}; do
             if check_service_running "$service"; then
-                echo -e "  ${GREEN}✓${NC} $service"
+                echo -e "  ${GREEN}[OK]${NC} $service"
             fi
         done
         return 0
@@ -40,24 +40,24 @@ start_infrastructure() {
     for service in ${LEVEL_SERVICES[0]}; do
         if check_service_running "$service"; then
             if [ "$force_recreate" = true ]; then
-                echo -e "    • $service ${YELLOW}[RESTARTING]${NC}"
+                echo -e "    - $service ${YELLOW}[RESTARTING]${NC}"
             else
-                echo -e "    • $service ${GREEN}[ALREADY RUNNING]${NC}"
+                echo -e "    - $service ${GREEN}[ALREADY RUNNING]${NC}"
             fi
         else
-            echo -e "    • $service ${BLUE}[STARTING]${NC}"
+            echo -e "    - $service ${BLUE}[STARTING]${NC}"
         fi
     done
 
     # Add minio-setup to the list
-    echo -e "    • minio-setup ${BLUE}[STARTING]${NC}"
+    echo -e "    - minio-setup ${BLUE}[STARTING]${NC}"
     echo ""
 
     # Start services using docker compose
     docker_compose_up 0 "$force_recreate"
 
     echo ""
-    echo -e "  ${GREEN}✓ Level 0 started${NC}"
+    echo -e "  ${GREEN}[OK] Level 0 started${NC}"
 }
 
 # Stop infrastructure services
@@ -76,9 +76,9 @@ stop_infrastructure() {
     echo "Services to stop:"
     for service in ${LEVEL_SERVICES[0]}; do
         if check_service_running "$service"; then
-            echo -e "  • $service ${RED}[STOPPING]${NC}"
+            echo -e "  - $service ${RED}[STOPPING]${NC}"
         else
-            echo -e "  • $service ${YELLOW}[ALREADY STOPPED]${NC}"
+            echo -e "  - $service ${YELLOW}[ALREADY STOPPED]${NC}"
         fi
     done
     echo ""
@@ -108,7 +108,7 @@ restart_infrastructure() {
 
 # Rebuild infrastructure from scratch
 rebuild_infrastructure() {
-    print_header "🔄 Rebuilding Infrastructure (Level 0)"
+    print_header "Rebuilding Infrastructure (Level 0)"
     
     echo -e "${YELLOW}This will:${NC}"
     echo "  1. Stop all infrastructure services"
@@ -128,7 +128,7 @@ rebuild_infrastructure() {
     log_info "Step 3: Starting with force recreate..."
     start_infrastructure true
     
-    log_success "Infrastructure rebuild complete!"
+    log_success "Infrastructure rebuild complete"
 }
 
 # Show infrastructure status
@@ -142,9 +142,9 @@ show_infrastructure_status() {
     echo "Services:"
     for service in $services; do
         if check_service_running "$service"; then
-            echo -e "  ${GREEN}✓${NC} $service"
+            echo -e "  ${GREEN}[OK]${NC} $service"
         else
-            echo -e "  ${RED}✗${NC} $service"
+            echo -e "  ${RED}[FAIL]${NC} $service"
         fi
     done
     
@@ -152,11 +152,11 @@ show_infrastructure_status() {
     echo "Status: $running_count/$total_count services running"
     
     if [ "$running_count" -eq "$total_count" ]; then
-        echo -e "${GREEN}✓ Infrastructure is fully operational${NC}"
+        echo -e "${GREEN}[OK] Infrastructure is running${NC}"
     elif [ "$running_count" -gt 0 ]; then
-        echo -e "${YELLOW}⚠ Infrastructure is partially running${NC}"
+        echo -e "${YELLOW}[WARN] Infrastructure is partially running${NC}"
     else
-        echo -e "${RED}✗ Infrastructure is stopped${NC}"
+        echo -e "${RED}[FAIL] Infrastructure is stopped${NC}"
     fi
 }
 
@@ -168,24 +168,24 @@ show_service_urls() {
     echo ""
 
     if check_service_running "minio"; then
-        echo -e "  ${GREEN}✓${NC} MinIO Console:      http://localhost:9001"
+        echo -e "  ${GREEN}[OK]${NC} MinIO Console:      http://localhost:9001"
         echo "    Username: minioadmin"
         echo "    Password: minioadmin"
         echo ""
     fi
 
     if check_service_running "kafka-ui"; then
-        echo -e "  ${GREEN}✓${NC} Kafka UI:           http://localhost:8090"
+        echo -e "  ${GREEN}[OK]${NC} Kafka UI:           http://localhost:8090"
         echo ""
     fi
 
     if check_service_running "redis-insight"; then
-        echo -e "  ${GREEN}✓${NC} Redis Insight:      http://localhost:5540"
+        echo -e "  ${GREEN}[OK]${NC} Redis Insight:      http://localhost:5540"
         echo ""
     fi
 
     if check_service_running "postgres-mlflow"; then
-        echo -e "  ${GREEN}✓${NC} PostgreSQL MLflow:  localhost:5432"
+        echo -e "  ${GREEN}[OK]${NC} PostgreSQL MLflow:  localhost:5432"
         echo "    Database: mlflow"
         echo "    Username: mlflow"
         echo "    Password: mlflow"
@@ -193,7 +193,7 @@ show_service_urls() {
     fi
 
     if check_service_running "postgres-airflow"; then
-        echo -e "  ${GREEN}✓${NC} PostgreSQL Airflow: localhost:5433"
+        echo -e "  ${GREEN}[OK]${NC} PostgreSQL Airflow: localhost:5433"
         echo "    Database: airflow"
         echo "    Username: airflow"
         echo "    Password: airflow"

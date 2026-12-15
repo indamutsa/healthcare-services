@@ -69,7 +69,7 @@ class ClinicalDataSensor(BaseOperator):
                 if data_status["available"]:
                     if data_status["record_count"] >= self.min_records_threshold:
                         if data_status["quality_score"] >= self.quality_threshold:
-                            self.log.info("Clinical data is ready!")
+                            self.log.info("Clinical data is ready")
                             self.log.info(f"Records found: {data_status['record_count']}")
                             self.log.info(f"Quality score: {data_status['quality_score']:.2f}")
                             return data_status
