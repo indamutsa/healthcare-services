@@ -81,7 +81,7 @@ The test script validates the entire data flow:
 
 ### 2. View Processed Data in MinIO
 1. Open: http://localhost:9001
-2. Login: minioadmin / minioadmin
+2. Login: `<MINIO_ROOT_USER>` / `<MINIO_ROOT_PASSWORD>` (credentials in `.env` / `.env.template`)
 3. Navigate: `clinical-mlops` → `processed/`
 4. You should see:
    ```
@@ -109,8 +109,8 @@ from io import BytesIO
 s3 = boto3.client(
     's3',
     endpoint_url='http://localhost:9000',
-    aws_access_key_id='minioadmin',
-    aws_secret_access_key='minioadmin'
+    aws_access_key_id='<S3_ACCESS_KEY>',
+    aws_secret_access_key='<S3_SECRET_KEY>'
 )
 
 # List files

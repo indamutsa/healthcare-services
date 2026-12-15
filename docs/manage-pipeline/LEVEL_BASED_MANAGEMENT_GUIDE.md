@@ -34,8 +34,8 @@ This new management system provides **clean level-based control** where:
       - "5050:5050"
     environment:
       MLFLOW_S3_ENDPOINT_URL: http://minio:9000
-      AWS_ACCESS_KEY_ID: minioadmin
-      AWS_SECRET_ACCESS_KEY: minioadmin
+      AWS_ACCESS_KEY_ID: <S3_ACCESS_KEY>
+      AWS_SECRET_ACCESS_KEY: <S3_SECRET_KEY>
     networks:
       - mlops-network
     command: >
@@ -70,10 +70,10 @@ This new management system provides **clean level-based control** where:
 
 ### 2. Add the management script
 
-Copy `manage_pipeline.sh` to your project root and make it executable:
+Verify `pipeline-manager.sh` is in your project root and make it executable:
 
 ```bash
-chmod +x manage_pipeline.sh
+chmod +x pipeline-manager.sh
 ```
 
 ## 📊 Level Architecture
@@ -159,32 +159,32 @@ chmod +x manage_pipeline.sh
 
 ```bash
 # Start infrastructure only
-./manage_pipeline.sh --start-level 0
+./pipeline-manager.sh --start --level 0
 
 # Start data ingestion (auto-starts Level 0)
-./manage_pipeline.sh --start-level 1
+./pipeline-manager.sh --start --level 1
 
 # Start ML Pipeline (auto-starts Levels 0, 1, 2, 3, and MLflow)
-./manage_pipeline.sh --start-level 4
+./pipeline-manager.sh --start --level 4
 
 # Show status of all levels
-./manage_pipeline.sh --status
+./pipeline-manager.sh --summary --level 6
 
 # View logs for specific level
-./manage_pipeline.sh --logs 2
+./pipeline-manager.sh --logs --level 2
 ```
 
 ### Stop Operations
 
 ```bash
-# Stop Level 2 (keeps volumes - data persists)
-./manage_pipeline.sh --stop-level 2
+# Stop Level 2
+./pipeline-manager.sh --stop --level 2
 
-# Stop Level 3 (removes volumes too - clean slate)
-./manage_pipeline.sh --stop-level-full 3
+# Stop Level 3
+./pipeline-manager.sh --stop --level 3
 
-# Stop all levels (keeps volumes)
-./manage_pipeline.sh --stop-full
+# Stop all levels
+./pipeline-manager.sh --stop --level 6
 ```
 
 ### Clean Operations
@@ -192,7 +192,7 @@ chmod +x manage_pipeline.sh
 ```bash
 # ⚠️ NUCLEAR OPTION: Remove EVERYTHING from docker-compose
 # This removes: containers, volumes, networks, AND images
-./manage_pipeline.sh --clean-all
+./pipeline-manager.sh --clean --level 6
 ```
 
 ## 🎯 Key Behaviors
@@ -207,7 +207,7 @@ When you start a level, all its dependencies automatically start:
 # - Level 2 (data processing)
 # - Level 3 (feature engineering)
 # - Level 4 (ML pipeline with MLflow)
-./manage_pipeline.sh --start-level 4
+./pipeline-manager.sh --start --level 4
 ```
 
 ### 2. Isolated Stop
@@ -216,18 +216,15 @@ Stopping a level ONLY affects that level, not its dependencies:
 ```bash
 # Stops ONLY Level 2 services
 # Levels 0, 1, 3, 4, 5 remain running
-./manage_pipeline.sh --stop-level 2
+./pipeline-manager.sh --stop --level 2
 ```
 
-### 3. Volume Preservation
-By default, stopping preserves data:
+### 3. Volume Persistence & Cleanup
+Stop a single level or run full cleanup:
 
 ```bash
-# Stops containers but keeps volumes
-./manage_pipeline.sh --stop-level 3
-
-# Stops containers AND removes volumes
-./manage_pipeline.sh --stop-level-full 3
+# Stop Level 3
+./pipeline-manager.sh --stop --level 3
 ```
 
 ### 4. Full Clean
@@ -239,29 +236,28 @@ The nuclear option that removes EVERYTHING:
 # - All volumes (data is LOST)
 # - All networks
 # - All images defined in docker-compose
-./manage_pipeline.sh --clean-all
+./pipeline-manager.sh --clean --level 6
 ```
 
 ## 📝 Command Reference
 
 ```bash
 # Start operations
---start-level <N>      # Start level N and dependencies (N = 0-8)
---start-full           # Start all levels (0-8)
+--start --level <N>             # Start level N and dependencies
+--start --level 6               # Start all levels (0-6)
 
 # Stop operations
---stop-level <N>       # Stop level N (keep volumes)
---stop-level-full <N>  # Stop level N (remove volumes)
---stop-full            # Stop all levels (keep volumes)
+--stop --level <N>              # Stop level N
+--stop --level 6                # Stop all levels
 
 # Other operations
---restart-level <N>    # Restart level N
---logs <N>             # Follow logs for level N
---status               # Show status of all levels
---clean-all            # Remove EVERYTHING
+--restart-rebuild --level <N>   # Rebuild and restart level N
+--logs --level <N>              # Follow logs for level N
+--summary --level 6             # Show status of all levels
+--clean --level 6               # Remove EVERYTHING
 
 # Help
---help                 # Show full help message
+--help                          # Show full help message
 ```
 
 ## ⚠️ Important Notes
@@ -269,13 +265,13 @@ The nuclear option that removes EVERYTHING:
 ### MLflow Server Change
 **OLD BEHAVIOR** (Level 0):
 ```bash
-./manage_pipeline.sh --start-level 0  # ✅ Started MLflow
+./pipeline-manager.sh --start --level 0  # ✅ Started MLflow
 ```
 
 **NEW BEHAVIOR** (Level 4):
 ```bash
-./manage_pipeline.sh --start-level 0  # ❌ Does NOT start MLflow
-./manage_pipeline.sh --start-level 4  # ✅ Starts MLflow
+./pipeline-manager.sh --start --level 0  # ❌ Does NOT start MLflow
+./pipeline-manager.sh --start --level 4  # ✅ Starts MLflow
 ```
 
 ### Why This Change?
@@ -284,31 +280,30 @@ The nuclear option that removes EVERYTHING:
 - **Logical grouping**: MLflow belongs with training and serving, not with Kafka and Redis
 
 ### Data Persistence
-- `--stop-level`: Keeps volumes → **Data persists** → Can restart quickly
-- `--stop-level-full`: Removes volumes → **Data is lost** → Clean slate
-- `--clean-all`: Removes EVERYTHING → **Complete reset** → Like starting fresh
+- `--stop --level <N>`: Stops level N containers and volumes
+- `--clean --level 6`: Removes EVERYTHING → **Complete reset** → Like starting fresh
 
 ## 🔍 Troubleshooting
 
 ### Check what's running
 ```bash
-./manage_pipeline.sh --status
+./pipeline-manager.sh --summary --level 6
 ```
 
 ### View logs for specific level
 ```bash
-./manage_pipeline.sh --logs 3
+./pipeline-manager.sh --logs --level 3
 ```
 
 ### Restart a stuck level
 ```bash
-./manage_pipeline.sh --restart-level 2
+./pipeline-manager.sh --restart-rebuild --level 2
 ```
 
 ### Complete reset
 ```bash
-./manage_pipeline.sh --clean-all
-./manage_pipeline.sh --start-level 0
+./pipeline-manager.sh --clean --level 6
+./pipeline-manager.sh --start --level 0
 ```
 
 ## 🎨 Status Output Colors
@@ -324,61 +319,61 @@ The nuclear option that removes EVERYTHING:
 ### Development Workflow
 ```bash
 # Start infrastructure
-./manage_pipeline.sh --start-level 0
+./pipeline-manager.sh --start --level 0
 
 # Test data ingestion
-./manage_pipeline.sh --start-level 1
-./manage_pipeline.sh --logs 1
+./pipeline-manager.sh --start --level 1
+./pipeline-manager.sh --logs --level 1
 
 # Add data processing
-./manage_pipeline.sh --start-level 2
-./manage_pipeline.sh --logs 2
+./pipeline-manager.sh --start --level 2
+./pipeline-manager.sh --logs --level 2
 
 # Test features
-./manage_pipeline.sh --start-level 3
+./pipeline-manager.sh --start --level 3
 
 # Train model
-./manage_pipeline.sh --start-level 4
+./pipeline-manager.sh --start --level 4
 ```
 
 ### Testing Workflow
 ```bash
 # Start full stack
-./manage_pipeline.sh --start-full
+./pipeline-manager.sh --start --level 6
 
 # Check status
-./manage_pipeline.sh --status
+./pipeline-manager.sh --summary --level 6
 
 # Monitor specific level
-./manage_pipeline.sh --logs 4
+./pipeline-manager.sh --logs --level 4
 
-# Stop and clean when done
-./manage_pipeline.sh --stop-full
+# Stop when done
+./pipeline-manager.sh --stop --level 6
 ```
 
 ### Production-like Workflow
 ```bash
 # Start all levels except observability
-./manage_pipeline.sh --start-level 4
+./pipeline-manager.sh --start --level 4
 
-# Add observability
-./manage_pipeline.sh --start-level 5
+# Add orchestration
+./pipeline-manager.sh --start --level 5
 
 # Check everything
-./manage_pipeline.sh --status
+./pipeline-manager.sh --summary --level 6
 ```
 
 ## 🔗 Access Points
 
 After starting services, access them at:
 
-- **MinIO Console**: http://localhost:9001 (minioadmin/minioadmin)
+- **MinIO Console**: http://localhost:9001 (`<MINIO_ROOT_USER>`/`<MINIO_ROOT_PASSWORD>`, see `.env.template`)
 - **Kafka UI**: http://localhost:8090
 - **MLflow UI**: http://localhost:5000 (Level 4 only)
 - **Redis UI**: http://localhost:5540
 - **Spark Master**: http://localhost:8080
 - **Model API**: http://localhost:8000
-- **Airflow UI**: http://localhost:8081 (admin/admin) - Level 5
+- **Airflow UI**: http://localhost:8085 (admin/admin) - Level 5
 - **Prometheus**: http://localhost:9090 - Level 6
 - **Grafana**: http://localhost:3000 (admin/admin) - Level 6
 - **OpenSearch**: http://localhost:5601 - Level 6
@@ -397,9 +392,9 @@ After starting services, access them at:
 ## 🎯 Next Steps
 
 1. Update your docker-compose.yml as described above
-2. Add manage_pipeline.sh to your project root
-3. Make it executable: `chmod +x manage_pipeline.sh`
-4. Test basic operations: `./manage_pipeline.sh --start-level 0`
+2. Verify `pipeline-manager.sh` is in your project root
+3. Make it executable: `chmod +x pipeline-manager.sh`
+4. Test basic operations: `./pipeline-manager.sh --start --level 0`
 5. Verify MLflow is NOT running at Level 0
 6. Start Level 4 and verify MLflow starts
-7. Test cleanup: `./manage_pipeline.sh --clean-all`
+7. Test cleanup: `./pipeline-manager.sh --clean --level 6`

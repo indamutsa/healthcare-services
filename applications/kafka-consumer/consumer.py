@@ -257,8 +257,8 @@ if __name__ == "__main__":
     
     # S3/MinIO configuration
     s3_endpoint = os.getenv("S3_ENDPOINT", "http://localhost:9000")
-    s3_access_key = os.getenv("S3_ACCESS_KEY", "minioadmin")
-    s3_secret_key = os.getenv("S3_SECRET_KEY", "minioadmin")
+    s3_access_key = os.getenv("S3_ACCESS_KEY") or os.getenv("MINIO_ACCESS_KEY") or ""
+    s3_secret_key = os.getenv("S3_SECRET_KEY") or os.getenv("MINIO_SECRET_KEY") or ""
     s3_bucket = os.getenv("S3_BUCKET", "clinical-mlops")
     s3_prefix = os.getenv("S3_PREFIX", "raw/")
     

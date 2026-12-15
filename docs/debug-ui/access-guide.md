@@ -9,14 +9,14 @@ Here's your consolidated guide with all UIs, verification steps, and CLI command
 | Service | URL | Credentials | Purpose |
 |---------|-----|-------------|---------|
 | **Kafka UI** | http://localhost:8090 | - | Browse topics, messages, consumer groups |
-| **MinIO Console** | http://localhost:9001 | minioadmin / minioadmin | Browse data lake (bronze/silver layers) |
+| **MinIO Console** | http://localhost:9001 | `<MINIO_ROOT_USER>` / `<MINIO_ROOT_PASSWORD>` (see `.env.template`) | Browse data lake (bronze/silver layers) |
 | **Spark Master UI** | http://localhost:8080 | - | Monitor Spark jobs and workers |
 | **Spark Worker UI** | http://localhost:8081 | - | Worker metrics and tasks |
 | **MLflow UI** | http://localhost:5000 | - | Track ML experiments |
 | **Prometheus** | http://localhost:9090 | - | Query metrics |
 | **Grafana** | http://localhost:3000 | admin / admin | View dashboards |
 | **OpenSearch Dashboards** | http://localhost:5601 | - | Search logs |
-| **Airflow** | http://localhost:8081 | admin / admin | DAG management (if enabled) |
+| **Airflow** | http://localhost:8085 | admin / admin | DAG management (if enabled) |
 | **Clinical Gateway** | http://localhost:8082/actuator/health | - | Health check |
 | **Lab Processor** | http://localhost:8083/actuator/health | - | Health check |
 | **IBM MQ Console** | https://localhost:9443 | admin / admin123 | Queue manager |
@@ -322,7 +322,7 @@ chmod +x scripts/inspect-kafka.sh
 ### **Using MinIO Console (Easiest) 🌐**
 
 1. Open **http://localhost:9001**
-2. Login: `minioadmin` / `minioadmin`
+2. Login: `<MINIO_ROOT_USER>` / `<MINIO_ROOT_PASSWORD>` (credentials in `.env` / `.env.template`)
 3. Click **Buckets** → `clinical-mlops`
 4. Navigate: `raw/` → `patient_vitals/` → `date=2025-10-07/` → `hour=XX/`
 5. Click on any `batch_*.json` file to preview
