@@ -13,6 +13,7 @@ import psycopg
 from psycopg import sql
 
 from common.config import Settings, get_settings
+from ingest.staging import STAGING_SUFFIX
 
 logger = logging.getLogger(__name__)
 
@@ -121,7 +122,8 @@ def _table_exists(cur: psycopg.Cursor, schema: str, table: str) -> bool:
     return row is not None and row[0] is not None
 
 
-def _build_patient_visit_nodes(settings: Settings) -> list[BaseNode]:
+def _build_patient_visit_nodes(settings: Settings, table_suffix: str = "") -> list[BaseNode]:
+    include_description = "description" in {name.lower() for name in settings.evidence_columns}
     visits: dict[tuple[str, str], dict[str, Any]] = defaultdict(
         lambda: {
             "sites": set(),
@@ -136,7 +138,7 @@ def _build_patient_visit_nodes(settings: Settings) -> list[BaseNode]:
     schema = settings.trial_schema
     with psycopg.connect(_psycopg_dsn(settings.writer_dsn())) as conn:
         with conn.cursor() as cur:
-            if _table_exists(cur, schema, "lab_results"):
+            if _table_exists(cur, schema, "lab_results" + table_suffix):
                 cur.execute(
                     sql.SQL(
                         """
@@ -145,7 +147,7 @@ def _build_patient_visit_nodes(settings: Settings) -> list[BaseNode]:
                         WHERE patient_id IS NOT NULL AND date IS NOT NULL
                         ORDER BY patient_id, date, timestamp
                         """
-                    ).format(sql.Identifier(schema), sql.Identifier("lab_results"))
+                    ).format(sql.Identifier(schema), sql.Identifier("lab_results" + table_suffix))
                 )
                 for patient_id, visit_date, test_name, value, unit, ref_range, trial_site in cur.fetchall():
                     key = (str(patient_id), visit_date.isoformat())
@@ -159,7 +161,7 @@ def _build_patient_visit_nodes(settings: Settings) -> list[BaseNode]:
                         entry += f" (ref {ref_range})"
                     visit["labs"].append(entry)
 
-            if _table_exists(cur, schema, "medications"):
+            if _table_exists(cur, schema, "medications" + table_suffix):
                 cur.execute(
                     sql.SQL(
                         """
@@ -168,7 +170,7 @@ def _build_patient_visit_nodes(settings: Settings) -> list[BaseNode]:
                         WHERE patient_id IS NOT NULL AND date IS NOT NULL
                         ORDER BY patient_id, date, timestamp
                         """
-                    ).format(sql.Identifier(schema), sql.Identifier("medications"))
+                    ).format(sql.Identifier(schema), sql.Identifier("medications" + table_suffix))
                 )
                 for (
                     patient_id,
@@ -197,7 +199,7 @@ def _build_patient_visit_nodes(settings: Settings) -> list[BaseNode]:
                         parts.append(str(frequency))
                     visit["meds"].append(" ".join(parts))
 
-            if _table_exists(cur, schema, "patient_vitals_stream"):
+            if _table_exists(cur, schema, "patient_vitals_stream" + table_suffix):
                 cur.execute(
                     sql.SQL(
                         """
@@ -216,7 +218,7 @@ def _build_patient_visit_nodes(settings: Settings) -> list[BaseNode]:
                         WHERE patient_id IS NOT NULL AND date IS NOT NULL
                         GROUP BY patient_id, date
                         """
-                    ).format(sql.Identifier(schema), sql.Identifier("patient_vitals_stream"))
+                    ).format(sql.Identifier(schema), sql.Identifier("patient_vitals_stream" + table_suffix))
                 )
                 for (
                     patient_id,
@@ -241,7 +243,7 @@ def _build_patient_visit_nodes(settings: Settings) -> list[BaseNode]:
                         f"avg BP {avg_sys}/{avg_dia} mmHg, avg temp {avg_temp} C, min SpO2 {min_spo2}%."
                     )
 
-            if _table_exists(cur, schema, "adverse_events_stream"):
+            if _table_exists(cur, schema, "adverse_events_stream" + table_suffix):
                 cur.execute(
                     sql.SQL(
                         """
@@ -250,7 +252,7 @@ def _build_patient_visit_nodes(settings: Settings) -> list[BaseNode]:
                         WHERE patient_id IS NOT NULL AND date IS NOT NULL
                         ORDER BY patient_id, date, event_timestamp
                         """
-                    ).format(sql.Identifier(schema), sql.Identifier("adverse_events_stream"))
+                    ).format(sql.Identifier(schema), sql.Identifier("adverse_events_stream" + table_suffix))
                 )
                 for (
                     patient_id,
@@ -268,7 +270,7 @@ def _build_patient_visit_nodes(settings: Settings) -> list[BaseNode]:
                     if trial_arm:
                         visit["arms"].add(str(trial_arm))
                     ae_text = f"{event_type} ({severity})"
-                    if description:
+                    if description and include_description:
                         ae_text += f": {description}"
                     visit["adverse_events"].append(ae_text)
 
@@ -314,37 +316,41 @@ def _build_patient_visit_nodes(settings: Settings) -> list[BaseNode]:
     return nodes
 
 
-def _clear_vector_table(settings: Settings) -> None:
-    # LlamaIndex PGVectorStore names the physical table `data_<table_name>`.
-    physical_table = f"data_{settings.vector_table}"
-    with psycopg.connect(_psycopg_dsn(settings.writer_dsn())) as conn:
+def _drop_vector_staging(settings: Settings, physical_table: str) -> None:
+    with psycopg.connect(_psycopg_dsn(settings.writer_dsn()), autocommit=True) as conn:
         with conn.transaction():
             with conn.cursor() as cur:
-                if _table_exists(cur, settings.vector_schema, physical_table):
-                    cur.execute(
-                        sql.SQL("TRUNCATE TABLE {}.{}").format(
-                            sql.Identifier(settings.vector_schema),
-                            sql.Identifier(physical_table),
-                        )
+                cur.execute(
+                    sql.SQL("DROP TABLE IF EXISTS {}.{}").format(
+                        sql.Identifier(settings.vector_schema),
+                        sql.Identifier(physical_table),
                     )
-                    logger.info("Cleared existing rows from %s.%s", settings.vector_schema, physical_table)
+                )
 
 
 def index_all_docs(settings: Optional[Settings] = None) -> dict[str, int]:
-    """Convert protocol PDFs and patient visits into embedded pgvector nodes."""
+    """Convert protocol PDFs and patient visits into embedded pgvector nodes in a staging table.
+
+    Records are read from the staged trial tables. The live vector table is not touched; the
+    caller publishes the staging table after every ingest step has succeeded.
+    """
     cfg = settings or get_settings()
     if not cfg.rag_writer_password:
         raise ValueError("RAG_WRITER_PASSWORD must be set to write to PGVectorStore")
 
     protocol_nodes = _build_protocol_nodes(Path(cfg.protocol_dir))
-    record_nodes = _build_patient_visit_nodes(cfg)
+    record_nodes = _build_patient_visit_nodes(cfg, STAGING_SUFFIX)
     all_nodes: list[BaseNode] = [*protocol_nodes, *record_nodes]
 
-    _clear_vector_table(cfg)
+    if not protocol_nodes or not record_nodes:
+        raise RuntimeError(
+            f"Refusing to build an incomplete index: {len(protocol_nodes)} protocol node(s), "
+            f"{len(record_nodes)} patient-visit node(s)"
+        )
 
-    if not all_nodes:
-        logger.warning("No protocol or patient-visit nodes to index; skipping embedding")
-        return {"protocol_nodes": 0, "record_nodes": 0, "total_nodes": 0}
+    staging_table = f"{cfg.vector_table}{STAGING_SUFFIX}"
+    # LlamaIndex PGVectorStore names the physical table `data_<table_name>`.
+    _drop_vector_staging(cfg, f"data_{staging_table}")
 
     embed_model = HuggingFaceEmbedding(model_name=cfg.embed_model)
     # Explicitly disable default LLM so LlamaIndex does not look for OPENAI_API_KEY during indexing.
@@ -357,7 +363,7 @@ def index_all_docs(settings: Optional[Settings] = None) -> dict[str, int]:
         port=str(cfg.clinical_db_port),
         user=cfg.rag_writer_user,
         password=cfg.rag_writer_password,
-        table_name=cfg.vector_table,
+        table_name=staging_table,
         schema_name=cfg.vector_schema,
         embed_dim=cfg.embed_dim,
     )
@@ -375,19 +381,11 @@ def index_all_docs(settings: Optional[Settings] = None) -> dict[str, int]:
         "total_nodes": len(all_nodes),
     }
     logger.info(
-        "Indexed %d total node(s) (%d protocol, %d patient-visit) into %s.data_%s",
+        "Staged %d total node(s) (%d protocol, %d patient-visit) into %s.data_%s",
         stats["total_nodes"],
         stats["protocol_nodes"],
         stats["record_nodes"],
         cfg.vector_schema,
-        cfg.vector_table,
+        staging_table,
     )
     return stats
-
-
-if __name__ == "__main__":
-    logging.basicConfig(
-        level=logging.INFO,
-        format="%(asctime)s %(levelname)s [%(name)s] %(message)s",
-    )
-    index_all_docs()

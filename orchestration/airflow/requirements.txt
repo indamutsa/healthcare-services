@@ -1,4 +1,5 @@
 apache-airflow[celery,postgres,redis,slack]==2.7.3
+apache-airflow-providers-docker==3.8.0
 
 # Clinical trials specific dependencies
 mlflow==2.8.1

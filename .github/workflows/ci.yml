@@ -18,45 +18,226 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+permissions:
+  contents: read
+
 jobs:
-  lint:
-    name: Lint
+  ruff:
+    name: Ruff (syntax and undefined names)
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v4.2.2
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v5.6.0
         with:
           python-version: '3.11'
 
-      - name: Install dependencies
-        run: pip install ruff pyyaml
+      - name: Install ruff
+        run: pip install ruff==0.8.6
 
-      - name: Run ruff syntax and undefined-name checks
-        run: ruff check --select E9,F63,F7,F82 applications/ tests/
-
-      - name: Validate YAML configs
-        run: |
-          python -c "import yaml, sys; [yaml.safe_load(open(p, encoding='utf-8')) for p in sys.argv[1:]]" \
-            applications/ml-training/configs/model_config.yaml \
-            docker-compose.yml
+      - name: Run ruff
+        run: ruff check --select E9,F63,F7,F82 applications/ orchestration/ tests/
 
   unit-tests:
-    name: Unit Tests
+    name: Unit tests
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v4.2.2
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v5.6.0
         with:
           python-version: '3.11'
 
+      # The tests load application modules by file path; these are the only third-party
+      # packages those modules import (no Spark, MLflow, FastAPI or database drivers).
       - name: Install dependencies
-        run: pip install pytest pyyaml
+        run: pip install pytest pandas numpy pyyaml sqlglot
 
       - name: Run unit tests
         run: pytest tests/unit -v
+
+  airflow-dags:
+    name: Airflow DAG import tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4.2.2
+
+      - name: Set up Python
+        uses: actions/setup-python@v5.6.0
+        with:
+          python-version: '3.11'
+
+      # Airflow is installed against its official constraints. The service requirements
+      # are then installed the way orchestration/airflow/Dockerfile installs them.
+      - name: Install Airflow and DAG requirements
+        run: |
+          pip install "apache-airflow==2.7.3" \
+            --constraint "https://raw.githubusercontent.com/apache/airflow/constraints-2.7.3/constraints-3.11.txt"
+          pip install -r orchestration/airflow/requirements.txt
+
+      - name: Create the Airflow metadata database
+        run: airflow db migrate
+
+      - name: Run DAG tests
+        env:
+          REQUIRE_AIRFLOW: '1'
+        run: pytest orchestration/airflow/tests -v
+
+  shell:
+    name: Shell scripts
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4.2.2
+
+      - name: Check syntax with bash -n
+        run: |
+          status=0
+          while IFS= read -r script; do
+            bash -n "$script" || status=1
+          done < <(git ls-files '*.sh')
+          exit "$status"
+
+      - name: Run shellcheck (errors only)
+        run: git ls-files -z '*.sh' | xargs -0 shellcheck -S error
+
+  yaml:
+    name: YAML parse
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4.2.2
+
+      - name: Set up Python
+        uses: actions/setup-python@v5.6.0
+        with:
+          python-version: '3.11'
+
+      - name: Install PyYAML
+        run: pip install pyyaml
+
+      - name: Parse Compose files, Kubernetes manifests, workflows and monitoring configs
+        run: |
+          python - <<'EOF'
+          import pathlib
+          import sys
+
+          import yaml
+
+          roots = [
+              "docker-compose.yml",
+              "gitops-deployment/localstack/docker-compose.yml",
+              "gitops-deployment/kubernetes-manifests",
+              "gitops-deployment/argocd",
+              "gitops-deployment/argo-rollouts",
+              "gitops-deployment/istio",
+              "gitops-deployment/security",
+              "monitoring",
+              ".github/workflows",
+              "applications/ml-training/configs",
+          ]
+          files = []
+          for root in roots:
+              path = pathlib.Path(root)
+              if path.is_file():
+                  files.append(path)
+              else:
+                  files += sorted(p for p in path.rglob("*") if p.suffix in (".yml", ".yaml"))
+
+          failed = False
+          for path in files:
+              try:
+                  with open(path, encoding="utf-8") as handle:
+                      list(yaml.safe_load_all(handle))
+              except yaml.YAMLError as error:
+                  failed = True
+                  print(f"{path}: {error}")
+          print(f"parsed {len(files)} files")
+          sys.exit(1 if failed else 0)
+          EOF
+
+  kustomize:
+    name: Kustomize overlays
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4.2.2
+
+      - name: Build every overlay
+        run: |
+          build() {
+            if command -v kustomize >/dev/null 2>&1; then
+              kustomize build "$1"
+            else
+              kubectl kustomize "$1"
+            fi
+          }
+          status=0
+          for overlay in gitops-deployment/kubernetes-manifests/overlays/*/; do
+            echo "Building ${overlay}"
+            build "${overlay}" > /dev/null || status=1
+          done
+          exit "$status"
+
+  gitleaks:
+    name: Secret scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4.2.2
+        with:
+          fetch-depth: 0
+
+      - name: Run gitleaks
+        uses: gitleaks/gitleaks-action@v2.3.9
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  java-tests:
+    name: Java tests (${{ matrix.app }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        app:
+          - clinical-data-gateway
+          - lab-results-processor
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4.2.2
+
+      - name: Check for a Maven project
+        id: pom
+        run: |
+          if [ -f "applications/${{ matrix.app }}/pom.xml" ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Set up Java 17
+        if: steps.pom.outputs.present == 'true'
+        uses: actions/setup-java@v4.7.1
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+          cache-dependency-path: applications/${{ matrix.app }}/pom.xml
+
+      - name: Run Maven tests
+        if: steps.pom.outputs.present == 'true'
+        working-directory: applications/${{ matrix.app }}
+        run: mvn -B -q -Dmaven.wagon.http.retryHandler.count=5 -Daether.connector.http.retryHandler.count=5 test

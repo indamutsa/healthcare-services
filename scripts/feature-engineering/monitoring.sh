@@ -27,7 +27,6 @@ if ! check_service_running "redis"; then
     exit 1
 fi
 
-docker exec minio mc alias set myminio http://localhost:9000 minioadmin minioadmin >/dev/null 2>&1 || true
 
 # Step 1: Check Silver data
 log_info "Step 1: Checking Silver data availability for ${TARGET_DATE}"

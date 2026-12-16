@@ -9,7 +9,7 @@ python3 operations/scripts/demo/clinical_data_generator.py \
 
 | Option | Default | Description |
 | --- | --- | --- |
-| `--endpoint` | `GEN_ENDPOINT`, or `http://localhost:8080` outside Docker | Gateway base URL. |
+| `--endpoint` | `GEN_ENDPOINT`, or `http://localhost:8082` outside Docker (the published gateway port) | Gateway base URL. |
 | `--mode` | `GEN_MODE` or `random` | Choose `random` or `fixed`. |
 | `--interval` | `GEN_INTERVAL` or `1-5` | Range in seconds for random mode, or a single duration for fixed mode. |
 | `--count` | `GEN_COUNT` or `0` | Number of messages. Zero runs continuously. |

@@ -52,6 +52,16 @@ def _validate_tables(
             raise UnsafeSQLError("The query references an unavailable trial table")
 
 
+def _validate_columns(statement: exp.Select, restricted_columns: Collection[str]) -> None:
+    """Reject wildcard projections and any reference to a column outside the evidence allowlist."""
+    restricted = {name.lower() for name in restricted_columns}
+    for node in statement.walk():
+        if isinstance(node, exp.Star) and not isinstance(node.parent, exp.Count):
+            raise UnsafeSQLError("Select explicit columns instead of a wildcard")
+        if isinstance(node, exp.Column) and node.name.lower() in restricted:
+            raise UnsafeSQLError("The query references a column that is not approved for model-visible evidence")
+
+
 def _clamp_limit(statement: exp.Select, row_limit: int) -> None:
     limit = statement.args.get("limit")
     if limit is None:
@@ -78,6 +88,7 @@ def validate(
     row_limit: int,
     *,
     allowed_tables: Collection[str] | None = None,
+    restricted_columns: Collection[str] | None = None,
 ) -> str:
     """Return a bounded PostgreSQL SELECT or reject the proposed query."""
     if row_limit < 1:
@@ -106,6 +117,8 @@ def validate(
                     raise UnsafeSQLError("The query uses a function outside the analytical allowlist")
 
         _validate_tables(statement, allowed_schema, allowed_tables)
+        if restricted_columns is not None:
+            _validate_columns(statement, restricted_columns)
         _clamp_limit(statement, row_limit)
         return statement.sql(dialect=_DIALECT, comments=False, unsupported_level=ErrorLevel.RAISE)
     except (SqlglotError, RecursionError, OverflowError) as exc:

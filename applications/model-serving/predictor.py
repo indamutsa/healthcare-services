@@ -2,13 +2,10 @@
 Prediction service orchestrating model inference and caching.
 """
 
-import hashlib
-import json
 import logging
 from datetime import datetime
-from typing import Dict, Iterable, List, Tuple
+from typing import Dict, Iterable, List, Optional, Tuple
 
-import numpy as np
 import pandas as pd
 import redis
 from redis.exceptions import RedisError
@@ -17,8 +14,22 @@ from config import ServiceSettings
 from models.model_loader import ModelLoader
 from schemas.request import PredictionInstance, PredictionRequest
 from schemas.response import ModelMetadata, PredictionResult
+from metrics import CACHE_HITS, CACHE_MISSES, PREDICTION_SECONDS, PREDICTIONS
+from scoring import (
+    build_result_fields,
+    cache_key,
+    coerce_probabilities,
+    decode_score,
+    encode_score,
+    missing_features,
+    plan_scoring,
+)
 
 _LOGGER = logging.getLogger(__name__)
+
+
+class InvalidFeatures(ValueError):
+    """The request cannot be scored: required model features are missing or malformed."""
 
 
 class Predictor:
@@ -33,63 +44,69 @@ class Predictor:
         """
         Execute predictions for the provided request.
 
+        Only the model score is cached, under a key that holds the model version and
+        the feature values. Patient id and metadata are taken from the current request
+        for every record, whether its score came from the cache or the model.
+
         Returns:
             Tuple of (results, cached_flag, model_metadata)
         """
         bundle = self._loader.get_model()
-        model = bundle.model
         threshold = self._settings.prediction_threshold
         use_cache = request.use_cache and self._redis is not None
+        model_name = self._settings.model_name
 
-        payload_df = self._to_dataframe(request.records)
-        cache_keys = tuple(self._build_cache_key(record.features) for record in request.records)
+        for record in request.records:
+            absent = missing_features(bundle.feature_names, record.features)
+            if absent:
+                raise InvalidFeatures(f"Missing required features: {', '.join(absent)}")
 
-        cached_payload: Dict[int, PredictionResult] = {}
-        cacheable_indices: Tuple[int, ...]
+        cache_keys = tuple(
+            cache_key(model_name, bundle.version, record.features, bundle.feature_names)
+            for record in request.records
+        )
+        cached_scores = (
+            self._read_from_cache(cache_keys)
+            if use_cache
+            else [None] * len(request.records)
+        )
+        hits, to_score = plan_scoring(cached_scores)
+        scores: Dict[int, float] = dict(hits)
+
+        if to_score:
+            fresh_df = self._to_dataframe(request.records[position] for position in to_score)
+            try:
+                with PREDICTION_SECONDS.time():
+                    raw_output = bundle.model.predict(fresh_df)
+                probabilities = coerce_probabilities(raw_output, len(to_score))
+            except Exception:
+                PREDICTIONS.labels(model=model_name, status="error").inc(len(to_score))
+                raise
+            for position, probability in zip(to_score, probabilities):
+                scores[position] = float(probability)
+            if use_cache:
+                self._write_to_cache({cache_keys[position]: scores[position] for position in to_score})
 
         if use_cache:
-            cached_payload = self._read_from_cache(cache_keys, bundle.version)
-            cacheable_indices = tuple(idx for idx in range(len(request.records)) if idx not in cached_payload)
-        else:
-            cacheable_indices = tuple(range(len(request.records)))
+            CACHE_HITS.labels(model=model_name).inc(len(hits))
+            CACHE_MISSES.labels(model=model_name).inc(len(to_score))
+        PREDICTIONS.labels(model=model_name, status="success").inc(len(request.records))
 
-        predictions: Dict[int, PredictionResult] = dict(cached_payload)
-
-        if cacheable_indices:
-            fresh_df = payload_df.iloc[list(cacheable_indices)]
-            try:
-                raw_output = model.predict(fresh_df)
-            except AttributeError:
-                raw_output = model.predict_proba(fresh_df)  # type: ignore[attr-defined]
-
-            probabilities = self._coerce_probabilities(raw_output)
-            for position, probability in zip(cacheable_indices, probabilities):
-                record = request.records[position]
-                result = PredictionResult(
-                    patient_id=record.patient_id,
-                    probability=float(probability),
-                    predicted_class=int(probability >= threshold),
-                    threshold=threshold,
-                    metadata=record.metadata,
-                )
-                predictions[position] = result
-
-            if use_cache:
-                self._write_to_cache(
-                    {cache_keys[pos]: predictions[pos] for pos in cacheable_indices},
-                    bundle.version,
-                )
-
-        ordered_results = [predictions[idx] for idx in range(len(request.records))]
+        ordered_results = [
+            PredictionResult(
+                **build_result_fields(record.patient_id, record.metadata, scores[idx], threshold)
+            )
+            for idx, record in enumerate(request.records)
+        ]
         metadata = ModelMetadata(
-            name=self._settings.model_name,
+            name=model_name,
             version=bundle.version,
             stage=self._settings.model_stage,
             run_id=bundle.run_id,
             loaded_at=datetime.fromtimestamp(bundle.loaded_at),
         )
 
-        return ordered_results, len(cached_payload) == len(request.records), metadata
+        return ordered_results, len(hits) == len(request.records), metadata
 
     def cache_status(self) -> Dict[str, bool]:
         """Return runtime cache diagnostics."""
@@ -129,12 +146,12 @@ class Predictor:
             
             if settings.redis_tls:
                 connection_kwargs["ssl"] = True
-                connection_kwargs["ssl_cert_reqs"] = None
+                connection_kwargs["ssl_cert_reqs"] = "required"
             
             pool = redis.ConnectionPool(**connection_kwargs)
             return redis.Redis(connection_pool=pool)
         except RedisError as exc:
-            _LOGGER.warning("Failed to establish Redis connection", exc_info=exc)
+            _LOGGER.warning("Failed to establish Redis connection (%s)", type(exc).__name__)
             return None
 
     @staticmethod
@@ -143,59 +160,26 @@ class Predictor:
         payload = [record.features for record in records]
         return pd.DataFrame.from_records(payload)
 
-    @staticmethod
-    def _build_cache_key(features: Dict[str, float]) -> str:
-        """Create a deterministic cache key from the feature payload."""
-        serialized = json.dumps(features, sort_keys=True, separators=(",", ":"))
-        return hashlib.sha1(serialized.encode("utf-8")).hexdigest()
-
-    def _read_from_cache(
-        self, keys: Tuple[str, ...], version: str
-    ) -> Dict[int, PredictionResult]:
+    def _read_from_cache(self, keys: Tuple[str, ...]) -> List[Optional[float]]:
+        """Return one cached score (or None) per key; a Redis error is a miss, not a failure."""
         if not self._redis:
-            return {}
+            return [None] * len(keys)
 
         try:
             cached_entries = self._redis.mget(keys)
         except RedisError as exc:
-            _LOGGER.warning("Prediction cache read failed", exc_info=exc)
-            return {}
+            _LOGGER.warning("Prediction cache read failed (%s)", type(exc).__name__)
+            return [None] * len(keys)
+        return [decode_score(item) for item in cached_entries]
 
-        cached_results: Dict[int, PredictionResult] = {}
-        for idx, item in enumerate(cached_entries):
-            if item is None:
-                continue
-            payload = json.loads(item)
-            if payload.get("version") != version:
-                continue
-            cached_results[idx] = PredictionResult(**payload["result"])
-        return cached_results
-
-    def _write_to_cache(self, values: Dict[str, PredictionResult], version: str) -> None:
-        if not self._redis or not values:
+    def _write_to_cache(self, scores: Dict[str, float]) -> None:
+        if not self._redis or not scores:
             return
-
-        context = {
-            key: json.dumps({"version": version, "result": result.dict()})
-            for key, result in values.items()
-        }
 
         try:
             with self._redis.pipeline(transaction=False) as pipe:
-                for key, payload in context.items():
-                    pipe.setex(key, self._settings.redis_ttl_seconds, payload)
+                for key, score in scores.items():
+                    pipe.setex(key, self._settings.redis_ttl_seconds, encode_score(score))
                 pipe.execute()
         except RedisError as exc:
-            _LOGGER.warning("Prediction cache write failed", exc_info=exc)
-
-    @staticmethod
-    def _coerce_probabilities(raw_output) -> np.ndarray:
-        """Normalize model output into a probability vector."""
-        if isinstance(raw_output, tuple):
-            raw_output = raw_output[0]
-
-        if hasattr(raw_output, "shape") and len(raw_output.shape) == 2 and raw_output.shape[1] == 2:
-            return raw_output[:, 1]
-
-        array = np.asarray(raw_output).flatten()
-        return array
+            _LOGGER.warning("Prediction cache write failed (%s)", type(exc).__name__)

@@ -299,8 +299,9 @@ class ClinicalKafkaProducer:
                 f"[OK] Sent to {record_metadata.topic} "
                 f"[partition={record_metadata.partition}, offset={record_metadata.offset}]"
             )
-        except KafkaError as e:
-            logger.error(f"[FAIL] Failed to send message to {topic}: {e}")
+        except KafkaError as exc:
+            logger.error("Kafka send failed for %s (%s)", topic, type(exc).__name__)
+            raise SystemExit(1) from None
     
     def run(self):
         """

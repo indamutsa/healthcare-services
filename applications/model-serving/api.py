@@ -7,20 +7,23 @@ import time
 import uuid
 from typing import Any, Dict
 
-from fastapi import Depends, FastAPI, Request, status
+from fastapi import Depends, FastAPI, HTTPException, Request, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from prometheus_client import make_asgi_app
 
-from config import get_settings
+from config import get_settings, validate_security
 from middleware.auth import APIKeyAuthenticator
 from middleware.logging import configure_logging, set_request_context
 from models.model_loader import ModelLoader
-from predictor import Predictor
+from metrics import FAILURES, REQUESTS
+from predictor import InvalidFeatures, Predictor
 from schemas.request import PredictionRequest
 from schemas.response import PredictionResponse
 
 settings = get_settings()
 configure_logging(settings.log_level)
+validate_security(settings)
 
 app = FastAPI(
     title="Clinical Model Serving API",
@@ -28,19 +31,29 @@ app = FastAPI(
     version="1.0.0",
 )
 
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+cors_origins = [origin.strip() for origin in settings.cors_allow_origins.split(",") if origin.strip()]
+if cors_origins:
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=cors_origins,
+        allow_methods=["GET", "POST"],
+        allow_headers=["Content-Type", "X-API-Key", "X-Request-ID"],
+    )
+
+# Prometheus scrape target: request, cache and latency counters from metrics.py
+app.mount("/metrics", make_asgi_app())
 
 logger = logging.getLogger("model-serving")
 
 model_loader = ModelLoader(settings)
 predictor = Predictor(model_loader, settings)
 auth_dependency = APIKeyAuthenticator(settings.api_key)
+admin_dependency = APIKeyAuthenticator(
+    settings.admin_api_key, header_name="X-Admin-API-Key", required=True
+)
+
+if not settings.api_key:
+    logger.warning("MODEL_API_KEY is not set: inference is unauthenticated (local use only)")
 
 
 @app.middleware("http")
@@ -118,12 +131,20 @@ async def predict(
     payload: PredictionRequest, _: None = Depends(auth_dependency)
 ) -> PredictionResponse:
     """Score one or more records and return probabilities."""
-    results, served_from_cache, metadata = predictor.predict(payload)
+    REQUESTS.inc()
+    try:
+        results, served_from_cache, metadata = predictor.predict(payload)
+    except InvalidFeatures as exc:
+        FAILURES.inc()
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from None
+    except Exception:
+        FAILURES.inc()
+        raise
     return PredictionResponse(model=metadata, results=results, cached=served_from_cache)
 
 
 @app.post("/model/reload")
-async def reload_model(_: None = Depends(auth_dependency)) -> Dict[str, str]:
+async def reload_model(_: None = Depends(admin_dependency)) -> Dict[str, str]:
     """Force a reload from MLflow, bypassing the cache."""
     bundle = model_loader.get_model(force_refresh=True)
     return {

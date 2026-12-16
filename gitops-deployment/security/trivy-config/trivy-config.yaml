@@ -1,8 +1,8 @@
+# Example scanner configuration; apply into the namespace you scan with kubectl apply -n <namespace>.
 apiVersion: v1
 kind: ConfigMap
 metadata:
   name: trivy-config
-  namespace: clinical-mlops
 data:
   trivy.yaml: |
     # Trivy configuration for container scanning

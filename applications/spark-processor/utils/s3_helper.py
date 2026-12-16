@@ -2,7 +2,6 @@
 S3/MinIO helper functions for Spark jobs.
 """
 
-from typing import List
 from datetime import datetime
 
 
@@ -38,19 +37,15 @@ def get_date_hour_now() -> tuple:
 
 def validate_s3_path(spark, path: str) -> bool:
     """
-    Check if S3 path exists and has data.
+    Check if an S3 path exists. Access and transport errors propagate.
     
     Args:
         spark: SparkSession
         path: S3 path to check
         
     Returns:
-        True if path exists with data
+        True if the path exists
     """
-    try:
-        # Try to read - if it fails, path doesn't exist or is empty
-        df = spark.read.json(path)
-        count = df.count()
-        return count > 0
-    except Exception:
-        return False
+    jpath = spark._jvm.org.apache.hadoop.fs.Path(path)
+    filesystem = jpath.getFileSystem(spark.sparkContext._jsc.hadoopConfiguration())
+    return filesystem.exists(jpath)

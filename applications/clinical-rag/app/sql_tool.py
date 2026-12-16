@@ -9,6 +9,7 @@ from sqlalchemy.engine import make_url
 from sqlalchemy.exc import DBAPIError, SQLAlchemyError
 from typing_extensions import TypedDict
 
+from app.evidence import restricted_columns
 from app.prompts import Turn, question_context
 from app.sql_guard import UnsafeSQLError, validate
 from app.typed_agents import SQLQuery, run_agent
@@ -88,13 +89,18 @@ class SQLTool:
                 self.engine, schema=schema, include_tables=tables, sample_rows_in_table_info=0,
             )
             table_info = database.get_table_info()
+            columns = {table: inspector.get_columns(table, schema=schema) for table in tables}
+            hidden = restricted_columns(
+                {table: [column["name"] for column in cols] for table, cols in columns.items()},
+                self.settings.evidence_columns,
+            )
             descriptions = {
                 table: {
                     "comment": inspector.get_table_comment(table, schema=schema).get("text"),
                     "columns": {
                         column["name"]: column["comment"]
-                        for column in inspector.get_columns(table, schema=schema)
-                        if column.get("comment")
+                        for column in columns[table]
+                        if column.get("comment") and column["name"].lower() not in hidden
                     },
                 }
                 for table in tables
@@ -107,11 +113,13 @@ class SQLTool:
             prompt = question_context(
                 question, history, schema=table_info, schema_name=schema, table_descriptions=descriptions,
                 row_limit=self.settings.sql_row_limit, previous_database_error=feedback,
+                unavailable_columns=sorted(hidden),
             )
             query = run_agent(self.agent, prompt, self.model_loop)
             try:
                 statement = validate(
                     query.sql, schema, self.settings.sql_row_limit, allowed_tables=tables,
+                    restricted_columns=hidden,
                 )
             except UnsafeSQLError:
                 return {**result, "error": "The proposed SQL did not pass read-only validation."}

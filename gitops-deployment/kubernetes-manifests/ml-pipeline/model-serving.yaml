@@ -2,13 +2,8 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: model-serving
-  namespace: clinical-mlops
-  labels:
-    app: model-serving
-    tier: ml-pipeline
-    layer: level4
 spec:
-  replicas: 3
+  replicas: 1
   selector:
     matchLabels:
       app: model-serving
@@ -16,65 +11,97 @@ spec:
     metadata:
       labels:
         app: model-serving
-        tier: ml-pipeline
-        layer: level4
     spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
       containers:
       - name: model-serving
-        image: ghcr.io/clinical-trials-service/clinical-mlops/model-serving:v1.0.0
+        image: healthcare-model-serving:local
+        imagePullPolicy: Never
         ports:
-        - containerPort: 8000
+        - name: http
+          containerPort: 8000
         env:
+        - name: MODEL_NAME
+          value: adverse-event-predictor
         - name: MLFLOW_TRACKING_URI
-          value: "http://mlflow:5000"
-        - name: S3_ENDPOINT
-          value: "http://minio:9000"
-        - name: S3_BUCKET_MODELS
-          value: "clinical-models"
-        - name: AWS_ACCESS_KEY_ID
+          value: http://mlflow:5000
+        - name: REDIS_HOST
+          value: redis
+        - name: REDIS_PORT
+          value: "6379"
+        - name: REDIS_PASSWORD
           valueFrom:
             secretKeyRef:
-              name: minio-credentials
-              key: accessKey
-        - name: AWS_SECRET_ACCESS_KEY
+              name: redis-credentials
+              key: password
+        - name: MODEL_API_KEY
           valueFrom:
             secretKeyRef:
-              name: minio-credentials
-              key: secretKey
+              name: model-serving-credentials
+              key: api-key
+        # Optional: without this key the service disables POST /model/reload instead of failing to start.
+        - name: MODEL_ADMIN_API_KEY
+          valueFrom:
+            secretKeyRef:
+              name: model-serving-credentials
+              key: admin-api-key
+              optional: true
+        # Any value outside development/dev/local/test makes the service refuse to start without MODEL_API_KEY.
+        - name: ENVIRONMENT
+          value: production
+        - name: HOME
+          value: /tmp
+        - name: PYTHONDONTWRITEBYTECODE
+          value: "1"
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop: ["ALL"]
         resources:
           requests:
-            memory: "1Gi"
-            cpu: "500m"
+            cpu: 250m
+            memory: 512Mi
           limits:
-            memory: "2Gi"
             cpu: "1"
-        livenessProbe:
-          httpGet:
-            path: /health
-            port: 8000
-          initialDelaySeconds: 30
-          periodSeconds: 10
-        readinessProbe:
+            memory: 2Gi
+        startupProbe:
           httpGet:
             path: /ready
-            port: 8000
-          initialDelaySeconds: 10
+            port: http
           periodSeconds: 5
+          failureThreshold: 24
+        livenessProbe:
+          tcpSocket:
+            port: http
+          periodSeconds: 15
+        readinessProbe:
+          httpGet:
+            path: /health
+            port: http
+          periodSeconds: 10
+        volumeMounts:
+        - name: temp
+          mountPath: /tmp
+      volumes:
+      - name: temp
+        emptyDir: {}
 ---
 apiVersion: v1
 kind: Service
 metadata:
   name: model-serving
-  namespace: clinical-mlops
-  labels:
-    app: model-serving
-    tier: ml-pipeline
-    layer: level4
 spec:
   selector:
     app: model-serving
   ports:
-  - port: 80
-    targetPort: 8000
-    protocol: TCP
-  type: ClusterIP
+  - name: http
+    port: 8000
+    targetPort: http

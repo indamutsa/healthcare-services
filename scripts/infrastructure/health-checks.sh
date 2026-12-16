@@ -53,8 +53,8 @@ check_minio() {
         "docker logs minio-setup 2>&1 | grep -q 'Buckets successfully configured'" \
         true || true
     
-    run_check "MinIO client configured" \
-        "docker exec minio mc alias set myminio http://localhost:9000 minioadmin minioadmin" || true
+    run_check "MinIO client can reach the server" \
+        "docker exec minio mc ls myminio" || true
     
     # Check buckets
     for bucket in $MINIO_BUCKETS; do

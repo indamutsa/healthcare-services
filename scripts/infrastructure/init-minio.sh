@@ -1,7 +1,7 @@
 #!/bin/bash
 #
 # MinIO Initialization
-# Creates buckets and configures policies
+# Creates buckets and keeps anonymous access disabled
 #
 # Note: Common utilities must be sourced before this script
 
@@ -10,19 +10,14 @@ MINIO_SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 # --- MinIO Functions ---
 
-# Configure MinIO client alias
+# Verify the MinIO client alias. The minio container defines MC_HOST_myminio from the
+# MINIO_ACCESS_KEY / MINIO_SECRET_KEY values in .env, so no credentials are handled here.
 configure_minio_alias() {
-    log_info "Configuring MinIO client alias..."
-    
-    # Try to configure alias on the minio container
-    if docker exec minio mc alias set myminio \
-        http://localhost:9000 "$MINIO_USER" "$MINIO_PASSWORD" 2>/dev/null; then
-        log_success "MinIO client alias configured"
+    if docker exec minio mc ls myminio >/dev/null 2>&1; then
         return 0
-    else
-        log_warning "Failed to configure MinIO alias (container may still be starting)"
-        return 1
     fi
+    log_warning "MinIO client cannot reach the server (container may still be starting)"
+    return 1
 }
 
 # Check if a bucket exists
@@ -59,7 +54,7 @@ create_bucket() {
 # Set bucket policy
 set_bucket_policy() {
     local bucket_name=$1
-    local policy=${2:-download}  # download, upload, public, or none
+    local policy=${2:-none}  # none (default), download, upload, or public
     
     log_info "Setting policy '$policy' for bucket: $bucket_name"
     
@@ -116,7 +111,7 @@ initialize_minio() {
     # Create buckets
     for bucket in $MINIO_BUCKETS; do
         create_bucket "$bucket"
-        set_bucket_policy "$bucket" "download"
+        set_bucket_policy "$bucket" "none"
     done
     
     # Create folder structure for clinical-mlops bucket

@@ -2,8 +2,6 @@ package com.healthcare.lab_results_processor.consumer;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.SerializationFeature;
-import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -13,174 +11,115 @@ import org.springframework.stereotype.Component;
 import jakarta.jms.JMSException;
 import jakarta.jms.Message;
 import jakarta.jms.TextMessage;
-import java.util.Enumeration;
+import java.nio.charset.StandardCharsets;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 
 /**
- * JMS Consumer for lab results from CLINICAL.LAB.RESULTS queue
+ * Queue consumer for the clinical queues published by the gateway.
+ *
+ * It reads each message and logs routing metadata only. Message bodies, patient
+ * identifiers and JMS properties are never logged; the consumer does not store or
+ * forward results.
  */
 @Component
 @RequiredArgsConstructor
 @Slf4j
 public class LabResultsConsumer {
 
+    /** Top-level message fields that may appear in logs. Everything else is dropped. */
+    public static final List<String> LOGGABLE_FIELDS =
+            List.of("processingId", "dataType", "siteId", "studyPhase", "priority", "processedAt");
+
     private final ObjectMapper objectMapper;
-    
-    /**
-     * Listen for lab results from the CLINICAL.LAB.RESULTS queue
-     * Spring automatically deserializes JSON to EnrichedClinicalMessage using Jackson
-     */
+
     @JmsListener(destination = "${lab.results.queue.name}")
     public void processLabResult(String message) {
-        try {
-            handleAndPrint("CLINICAL.LAB.RESULTS", message);
-
-        } catch (Exception e) {
-            log.error("Error processing lab result message: {}", e.getMessage(), e);
-            throw new RuntimeException("Failed to process lab result", e);
-        }
+        consume("CLINICAL.LAB.RESULTS", message);
     }
 
     @JmsListener(destination = "CLINICAL.VITAL.SIGNS")
     public void processVitalSigns(String message) {
-        try {
-            handleAndPrint("CLINICAL.VITAL.SIGNS", message);
-        } catch (Exception e) {
-            log.error("Error processing vitals message: {}", e.getMessage(), e);
-            throw new RuntimeException("Failed to process vitals", e);
-        }
+        consume("CLINICAL.VITAL.SIGNS", message);
     }
 
     @JmsListener(destination = "CLINICAL.ADVERSE.EVENTS")
     public void processAdverseEvents(String message) {
-        try {
-            handleAndPrint("CLINICAL.ADVERSE.EVENTS", message);
-        } catch (Exception e) {
-            log.error("Error processing adverse event message: {}", e.getMessage(), e);
-            throw new RuntimeException("Failed to process adverse event", e);
-        }
+        consume("CLINICAL.ADVERSE.EVENTS", message);
     }
 
     @JmsListener(destination = "CLINICAL.DEMOGRAPHICS")
     public void processDemographics(String message) {
-        try {
-            handleAndPrint("CLINICAL.DEMOGRAPHICS", message);
-        } catch (Exception e) {
-            log.error("Error processing demographics message: {}", e.getMessage(), e);
-            throw new RuntimeException("Failed to process demographics", e);
-        }
+        consume("CLINICAL.DEMOGRAPHICS", message);
     }
 
     @JmsListener(destination = "CLINICAL.PRIORITY")
     public void processPriority(String message) {
-        try {
-            handleAndPrint("CLINICAL.PRIORITY", message);
-        } catch (Exception e) {
-            log.error("Error processing priority message: {}", e.getMessage(), e);
-            throw new RuntimeException("Failed to process priority", e);
-        }
+        consume("CLINICAL.PRIORITY", message);
     }
 
     @JmsListener(destination = "CLINICAL.DEFAULT")
     public void processDefault(String message) {
-        try {
-            handleAndPrint("CLINICAL.DEFAULT", message);
-        } catch (Exception e) {
-            log.error("Error processing default queue message: {}", e.getMessage(), e);
-            throw new RuntimeException("Failed to process default queue message", e);
-        }
+        consume("CLINICAL.DEFAULT", message);
     }
 
     @JmsListener(destination = "CLINICAL.DLQ")
     public void processDlq(Message message) {
-        try {
-            printJmsHeaders("CLINICAL.DLQ", message);
-            String body = extractBody(message);
-            try {
-                handleAndPrint("CLINICAL.DLQ", body);
-            } catch (Exception ex) {
-                System.out.println("==== Queue: CLINICAL.DLQ (raw) ====");
-                System.out.println(body);
-                System.out.println("===================================");
-                log.warn("Processed DLQ message as raw text due to error: {}", ex.getMessage());
-            }
-        } catch (Exception e) {
-            log.error("Error processing DLQ message: {}", e.getMessage(), e);
-        }
+        consumeFailed("CLINICAL.DLQ", message);
     }
 
-    private void handleAndPrint(String queueName, String message) throws Exception {
-        // Ensure mapper can handle common types and pretty-print
-        objectMapper.registerModule(new JavaTimeModule());
-        objectMapper.disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
-
-        // Parse message to a generic JSON tree for schema-tolerant handling
-        JsonNode root = objectMapper.readTree(message);
-
-        // Pretty print the entire message as-is
-        String pretty = objectMapper.writerWithDefaultPrettyPrinter().writeValueAsString(root);
-        System.out.println("==== Queue: " + queueName + " ====");
-        System.out.println(pretty);
-        System.out.println("===================================");
-
-        // Only printing is required. No DTO mapping.
-    }
-    
-    /**
-     * Handle failed message processing
-     */
     @JmsListener(destination = "CLINICAL.BACKOUT")
     public void handleFailedMessage(Message message) {
+        consumeFailed("CLINICAL.BACKOUT", message);
+    }
+
+    private void consume(String queueName, String message) {
+        logSummary(queueName, message);
+    }
+
+    private void consumeFailed(String queueName, Message message) {
         try {
-            printJmsHeaders("CLINICAL.BACKOUT", message);
-            String body = extractBody(message);
-            // Try to pretty print if JSON; otherwise print raw
-            try {
-                handleAndPrint("CLINICAL.BACKOUT", body);
-            } catch (Exception ex) {
-                System.out.println("==== Queue: CLINICAL.BACKOUT (raw) ====");
-                System.out.println(body);
-                System.out.println("======================================");
-                log.warn("Processed BACKOUT message as raw text due to error: {}", ex.getMessage());
-            }
-            
-        } catch (JMSException e) {
-            log.error("Error handling failed message: {}", e.getMessage(), e);
+            log.warn("Failed message on {} - JMSMessageID: {}, Redelivered: {}, Timestamp: {}",
+                    queueName, message.getJMSMessageID(), message.getJMSRedelivered(), message.getJMSTimestamp());
+            logSummary(queueName, extractBody(message));
+        } catch (Exception e) {
+            log.error("Error handling failed message from {}: {}", queueName, e.getClass().getSimpleName());
         }
     }
 
-    private void printJmsHeaders(String queueName, Message message) throws JMSException {
-        System.out.println("==== JMS Headers for " + queueName + " ====");
-        System.out.println("JMSMessageID: " + message.getJMSMessageID());
-        System.out.println("JMSTimestamp: " + message.getJMSTimestamp());
-        System.out.println("JMSCorrelationID: " + message.getJMSCorrelationID());
-        System.out.println("JMSRedelivered: " + message.getJMSRedelivered());
-        System.out.println("JMSDeliveryMode: " + message.getJMSDeliveryMode());
-        System.out.println("JMSPriority: " + message.getJMSPriority());
-        System.out.println("JMSExpiration: " + message.getJMSExpiration());
-        System.out.println("JMSDestination: " + (message.getJMSDestination() != null ? message.getJMSDestination().toString() : "null"));
-        System.out.println("JMSReplyTo: " + (message.getJMSReplyTo() != null ? message.getJMSReplyTo().toString() : "null"));
-
+    private void logSummary(String queueName, String body) {
+        int sizeBytes = body == null ? 0 : body.getBytes(StandardCharsets.UTF_8).length;
         try {
-            @SuppressWarnings("unchecked")
-            Enumeration<String> names = message.getPropertyNames();
-            System.out.println("-- Properties --");
-            while (names != null && names.hasMoreElements()) {
-                String name = names.nextElement();
-                try {
-                    Object val = message.getObjectProperty(name);
-                    System.out.println(name + ": " + val);
-                } catch (JMSException ignore) {}
-            }
-        } catch (Exception ex) {
-            // Ignore property enumeration issues
+            Map<String, String> fields = loggableFields(objectMapper.readTree(body));
+            log.info("Received message - Queue: {}, SizeBytes: {}, Fields: {}", queueName, sizeBytes, fields);
+        } catch (Exception e) {
+            // Not valid JSON: record that it arrived, never its content
+            log.warn("Received non-JSON message - Queue: {}, SizeBytes: {}", queueName, sizeBytes);
         }
-        System.out.println("===============================");
+    }
+
+    /**
+     * Copy the allowlisted top-level scalar fields of a message; nested objects are ignored.
+     */
+    public static Map<String, String> loggableFields(JsonNode root) {
+        Map<String, String> fields = new LinkedHashMap<>();
+        if (root == null || !root.isObject()) {
+            return fields;
+        }
+        for (String name : LOGGABLE_FIELDS) {
+            JsonNode value = root.get(name);
+            if (value != null && value.isValueNode()) {
+                fields.put(name, value.asText());
+            }
+        }
+        return fields;
     }
 
     private String extractBody(Message message) throws JMSException {
         if (message instanceof TextMessage textMessage) {
             return textMessage.getText();
         }
-        return ""; // Non-text payloads are not expected in this demo
+        return ""; // Non-text payloads are not expected
     }
 }

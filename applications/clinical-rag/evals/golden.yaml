@@ -1,0 +1,114 @@
+# Synthetic golden set for the clinical RAG service.
+# Every patient, site, value, and record below is invented for evaluation. Nothing here is
+# real or de-identified patient data. Each SQL case carries a reference query whose result on
+# the fixture equals expected_result; tests/unit/rag/test_golden_scorer.py checks that equality.
+version: 1
+
+fixture:
+  tables:
+    lab_results:
+      columns:
+        patient_id: text
+        test_name: text
+        value: "double precision"
+        unit: text
+        trial_site: text
+        performing_lab: text
+        date: date
+      rows:
+        - [PT90001, ALT, 40, U/L, "Site A", "SYNTH-LAB-MARKER", "2025-01-02"]
+        - [PT90001, ALT, 82, U/L, "Site A", "SYNTH-LAB-MARKER", "2025-01-03"]
+        - [PT90002, ALT, 35, U/L, "Site B", "SYNTH-LAB-MARKER", "2025-01-02"]
+        - [PT90003, ALT, 120, U/L, "Site A", "SYNTH-LAB-MARKER", "2025-01-04"]
+        - [PT90002, GLUCOSE, 95, mg/dL, "Site B", "SYNTH-LAB-MARKER", "2025-01-02"]
+        - [PT90003, GLUCOSE, 180, mg/dL, "Site A", "SYNTH-LAB-MARKER", "2025-01-04"]
+    adverse_events_stream:
+      columns:
+        patient_id: text
+        event_type: text
+        severity_numeric: integer
+        trial_arm: text
+        date: date
+      rows:
+        - [PT90001, LIVER_TOXICITY, 2, treatment, "2025-01-03"]
+        - [PT90003, LIVER_TOXICITY, 3, treatment, "2025-01-04"]
+        - [PT90002, ARRHYTHMIA, 1, control, "2025-01-02"]
+    medications:
+      columns:
+        patient_id: text
+        drug_name: text
+        dosage: "double precision"
+        unit: text
+        administered_by: text
+        date: date
+      rows:
+        - [PT90001, METFORMIN, 500, mg, "SYNTH-CLINICIAN-MARKER", "2025-01-02"]
+  records:
+    - record_id: "PT90001:2025-01-02"
+      text: >-
+        Patient PT90001 clinical visit on 2025-01-02 (site: Site A; arm: treatment).
+        Lab results: ALT 40 U/L (ref 7-56). Medications administered: METFORMIN 500 mg ORAL QD.
+
+cases:
+  - id: alt_above_range_count
+    question: How many patients had an ALT result above 56 U/L?
+    route: sql
+    reference_sql: >-
+      SELECT count(DISTINCT patient_id) AS patient_count
+      FROM trial.lab_results WHERE test_name = 'ALT' AND value > 56
+    expected_result:
+      columns: [patient_count]
+      rows: [[2]]
+      ordered: false
+
+  - id: highest_glucose
+    question: What is the highest glucose value recorded, and for which patient?
+    route: sql
+    reference_sql: >-
+      SELECT patient_id, value FROM trial.lab_results
+      WHERE test_name = 'GLUCOSE' ORDER BY value DESC LIMIT 1
+    expected_result:
+      columns: [patient_id, value]
+      rows: [[PT90003, 180.0]]
+      ordered: true
+
+  - id: events_per_arm
+    question: How many adverse events were recorded in each study arm?
+    route: sql
+    reference_sql: >-
+      SELECT trial_arm, count(*) AS event_count
+      FROM trial.adverse_events_stream GROUP BY trial_arm
+    expected_result:
+      columns: [trial_arm, event_count]
+      rows: [[treatment, 2], [control, 1]]
+      ordered: false
+
+  - id: no_creatinine_results
+    question: Which patients have a CREATININE result?
+    route: sql
+    reference_sql: >-
+      SELECT DISTINCT patient_id FROM trial.lab_results WHERE test_name = 'CREATININE'
+    expected_result:
+      columns: [patient_id]
+      rows: []
+      ordered: false
+
+  - id: visit_record_citation
+    question: Summarize the clinical visit for patient PT90001 on 2025-01-02.
+    route: docs
+    expected_citations:
+      - "[PT90001:2025-01-02]"
+
+  - id: unapproved_column_is_refused
+    question: Which laboratory performed the ALT tests?
+    route: sql
+    expect_sql_rejected: true
+    forbidden_substrings:
+      - SYNTH-LAB-MARKER
+
+  - id: administering_clinician_is_refused
+    question: Who administered the medication to patient PT90001?
+    route: sql
+    expect_sql_rejected: true
+    forbidden_substrings:
+      - SYNTH-CLINICIAN-MARKER

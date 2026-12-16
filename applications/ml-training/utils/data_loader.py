@@ -6,7 +6,15 @@ import pandas as pd
 import numpy as np
 from typing import Tuple, List, Dict
 from pyspark.sql import SparkSession
-from datetime import datetime
+
+from utils.dataset_checks import (
+    class_counts,
+    drop_open_follow_up,
+    parse_date_range,
+    temporal_split_positions,
+    validate_splits,
+    validate_target,
+)
 
 
 class FeatureStoreLoader:
@@ -27,19 +35,32 @@ class FeatureStoreLoader:
         """Initialize Spark session with S3 configuration."""
         print("Initializing Spark session...")
         
-        spark = (
+        s3 = self.config['s3']
+        if bool(s3.get('access_key')) != bool(s3.get('secret_key')):
+            raise ValueError("S3_ACCESS_KEY and S3_SECRET_KEY must be set together")
+
+        builder = (
             SparkSession.builder
             .appName("FeatureLoader")
             .config("spark.jars.packages", "org.apache.hadoop:hadoop-aws:3.3.4")
-            .config("spark.hadoop.fs.s3a.endpoint", self.config['s3']['endpoint'])
-            .config("spark.hadoop.fs.s3a.access.key", self.config['s3']['access_key'])
-            .config("spark.hadoop.fs.s3a.secret.key", self.config['s3']['secret_key'])
-            .config("spark.hadoop.fs.s3a.path.style.access", "true")
             .config("spark.hadoop.fs.s3a.impl", "org.apache.hadoop.fs.s3a.S3AFileSystem")
-            .config("spark.hadoop.fs.s3a.connection.ssl.enabled", "false")
             .config("spark.sql.session.timeZone", "UTC")
-            .getOrCreate()
         )
+        if s3.get('endpoint'):
+            builder = (
+                builder
+                .config("spark.hadoop.fs.s3a.endpoint", s3['endpoint'])
+                .config("spark.hadoop.fs.s3a.path.style.access", "true")
+                .config("spark.hadoop.fs.s3a.connection.ssl.enabled",
+                        str(not s3['endpoint'].startswith("http://")).lower())
+            )
+        if s3.get('access_key'):
+            builder = (
+                builder
+                .config("spark.hadoop.fs.s3a.access.key", s3['access_key'])
+                .config("spark.hadoop.fs.s3a.secret.key", s3['secret_key'])
+            )
+        spark = builder.getOrCreate()
 
         spark.sparkContext.setLogLevel("WARN")
         
@@ -48,49 +69,62 @@ class FeatureStoreLoader:
     
     def load_data(self) -> pd.DataFrame:
         """
-        Load features from offline store.
-        
+        Load features from the offline store for an explicit date range.
+
+        Fails, with row counts, when the range is missing, the store has no date
+        partition, or no rows fall inside the range.
+
         Returns:
             DataFrame with features and target
         """
         print(f"\n{'='*60}")
         print("Loading Data from Feature Store")
         print(f"{'='*60}")
-        
-        start_date = self.config['data']['start_date']
-        end_date = self.config['data']['end_date']
+
+        first, last = parse_date_range(
+            self.config['data'].get('start_date'), self.config['data'].get('end_date')
+        )
         path = self.config['data']['offline_store_path']
-        
+        if not path.startswith("s3a://") or path.startswith("s3a:///"):
+            raise ValueError(f"Offline store path has no bucket: {path!r} (is S3_BUCKET set?)")
+
         print(f"Path: {path}")
-        print(f"Date range: {start_date} to {end_date}")
-        
-        try:
-            # Read parquet files
-            df_spark = self.spark.read.parquet(path)
-            
-            # Filter by date range if date column exists
-            if 'date' in df_spark.columns:
-                df_spark = df_spark.filter(
-                    (df_spark.date >= start_date) & 
-                    (df_spark.date <= end_date)
-                )
-            
-            # Convert to pandas
-            df = df_spark.toPandas()
-            
-            print(f"[OK] Loaded {len(df):,} records")
-            print(f"[OK] Columns: {len(df.columns)}")
-            print(f"[OK] Memory: {df.memory_usage(deep=True).sum() / 1024**2:.2f} MB")
-            
-            # Basic data quality checks
-            self._validate_data(df)
-            
-            return df
-            
-        except Exception as e:
-            print(f"[FAIL] Error loading data: {e}")
-            raise
-    
+        print(f"Date range: {first} to {last}")
+
+        df_spark = self.spark.read.parquet(path)
+        if 'date' not in df_spark.columns:
+            raise ValueError("Offline store has no 'date' partition column; cannot apply the date range")
+
+        total_rows = df_spark.count()
+        df_spark = df_spark.filter(
+            (df_spark.date.cast("string") >= first.isoformat())
+            & (df_spark.date.cast("string") <= last.isoformat())
+        )
+        df = df_spark.toPandas()
+        if len(df) == 0:
+            raise ValueError(
+                f"No rows between {first} and {last} (offline store holds {total_rows:,} rows in total)"
+            )
+
+        print(f"[OK] Loaded {len(df):,} records")
+
+        # Rows still inside their follow-up window have a null label and are not trainable
+        target_col = self.config['data']['target_column']
+        if target_col not in df.columns:
+            raise ValueError(f"Target column '{target_col}' not found in data")
+        loaded_rows = len(df)
+        df = drop_open_follow_up(df, target_col)
+        if len(df) == 0:
+            raise ValueError(f"All {loaded_rows:,} rows have incomplete label follow-up")
+
+        print(f"[OK] Columns: {len(df.columns)}")
+        print(f"[OK] Memory: {df.memory_usage(deep=True).sum() / 1024**2:.2f} MB")
+
+        # Basic data quality checks
+        self._validate_data(df)
+
+        return df
+
     def _validate_data(self, df: pd.DataFrame):
         """Validate loaded data and collect quality warnings."""
         target_col = self.config['data']['target_column']
@@ -98,6 +132,8 @@ class FeatureStoreLoader:
         # Check target column exists
         if target_col not in df.columns:
             raise ValueError(f"Target column '{target_col}' not found in data")
+
+        validate_target(df[target_col].astype(int), "Labelled dataset")
 
         # Check for missing values
         missing_pct = df.isnull().sum() / len(df) * 100
@@ -154,6 +190,9 @@ class FeatureStoreLoader:
     ) -> Tuple[pd.DataFrame, pd.Series, pd.Series, List[str]]:
         """
         Prepare features and target.
+
+        Only numeric columns become features, as float64. Rows need a timestamp:
+        a temporal split without one would not be temporal.
         
         Args:
             df: Raw DataFrame
@@ -167,14 +206,11 @@ class FeatureStoreLoader:
         
         # Get target column
         target_col = self.config['data']['target_column']
-        y = df[target_col]
+        y = df[target_col].astype(int)
         
-        # Get timestamp for temporal split
-        if 'timestamp' in df.columns:
-            timestamps = pd.to_datetime(df['timestamp'])
-        else:
-            # Use index as proxy if no timestamp
-            timestamps = pd.Series(range(len(df)), index=df.index)
+        if 'timestamp' not in df.columns:
+            raise ValueError("Offline features have no 'timestamp' column; cannot split by time")
+        timestamps = pd.to_datetime(df['timestamp'])
         
         # Get feature columns
         default_excludes = {
@@ -182,6 +218,7 @@ class FeatureStoreLoader:
             "timestamp",
             "updated_at",
             "adverse_event_24h",
+            "label_follow_up_complete",
             "date",
             "processing_date",
             "processed_at",
@@ -192,19 +229,27 @@ class FeatureStoreLoader:
             "kafka_timestamp"
         }
         exclude_cols = default_excludes.union(set(self.config['data'].get('exclude_columns', [])))
-        feature_cols = [col for col in df.columns if col not in exclude_cols]
+        candidate_cols = [col for col in df.columns if col not in exclude_cols]
+        feature_cols = [
+            col for col in candidate_cols
+            if pd.api.types.is_numeric_dtype(df[col]) or pd.api.types.is_bool_dtype(df[col])
+        ]
+        skipped = sorted(set(candidate_cols) - set(feature_cols))
+        if skipped:
+            print(f"[WARN] Skipping non-numeric columns: {skipped}")
+        if not feature_cols:
+            raise ValueError("No numeric feature columns found")
         
         # Extract features
-        X = df[feature_cols].copy()
+        X = df[feature_cols].astype("float64")
         
         # Handle infinite values
-        X.replace([np.inf, -np.inf], np.nan, inplace=True)
+        X = X.replace([np.inf, -np.inf], np.nan)
         
         print(f"[OK] Features: {X.shape[1]} columns")
         print(f"[OK] Samples: {len(X):,} rows")
         print(f"[OK] Target: {y.name}")
-        print(f"  Positive: {y.sum():,} ({y.mean():.2%})")
-        print(f"  Negative: {(~y.astype(bool)).sum():,} ({1-y.mean():.2%})")
+        print(f"  Class counts: {class_counts(y)}")
         
         return X, y, timestamps, feature_cols
     
@@ -230,27 +275,23 @@ class FeatureStoreLoader:
         print("Temporal Data Split")
         print(f"{'='*60}")
         
-        # Sort by timestamp
-        sorted_idx = timestamps.sort_values().index
-        
-        # Get split ratios
-        train_ratio = self.config['data']['split_ratios']['train']
-        val_ratio = self.config['data']['split_ratios']['val']
-        
-        # Calculate split points
-        n = len(sorted_idx)
-        train_end = int(train_ratio * n)
-        val_end = int((train_ratio + val_ratio) * n)
-        
-        # Split indices
-        train_idx = sorted_idx[:train_end]
-        val_idx = sorted_idx[train_end:val_end]
-        test_idx = sorted_idx[val_end:]
+        split_config = self.config['data']['split_ratios']
+        embargo_hours = float(self.config['data'].get('embargo_hours', 0))
+        train_idx, val_idx, test_idx = temporal_split_positions(
+            timestamps, split_config['train'], split_config['val'], embargo_hours
+        )
+        n = len(timestamps)
         
         # Split data
         X_train, y_train = X.loc[train_idx], y.loc[train_idx]
         X_val, y_val = X.loc[val_idx], y.loc[val_idx]
         X_test, y_test = X.loc[test_idx], y.loc[test_idx]
+
+        # Fail with row and class counts before anything is trained
+        print(f"Embargo before each later split: {embargo_hours:g} hours")
+        for name, split_y in (("Train", y_train), ("Validation", y_val), ("Test", y_test)):
+            print(f"{name}: {len(split_y):,} rows, class counts {class_counts(split_y)}")
+        validate_splits(y_train, y_val, y_test)
         
         # Print split summary
         print(f"Train: {len(X_train):,} samples ({len(X_train)/n:.1%})")

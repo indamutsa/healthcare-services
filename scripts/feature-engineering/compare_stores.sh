@@ -29,7 +29,6 @@ if ! check_service_running "redis"; then
 fi
 
 # Configure MinIO alias (ignore errors if already configured)
-docker exec minio mc alias set myminio http://localhost:9000 minioadmin minioadmin >/dev/null 2>&1 || true
 
 echo "OFFLINE STORE (MinIO - Historical Data)"
 echo "==========================================="

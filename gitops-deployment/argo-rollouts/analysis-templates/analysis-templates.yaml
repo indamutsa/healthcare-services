@@ -1,9 +1,13 @@
+# Example, not part of the Kustomize route. Requires Argo Rollouts and a Prometheus
+# that scrapes the service. Queries use Micrometer metric names and the Prometheus
+# Operator "service" label; latency histograms need
+# management.metrics.distribution.percentiles-histogram.http.server.requests=true
+# on the Java app. Thresholds are starting points to tune; latency-threshold is in seconds.
 ---
 apiVersion: argoproj.io/v1alpha1
 kind: AnalysisTemplate
 metadata:
   name: success-rate
-  namespace: clinical-mlops
 spec:
   args:
   - name: service-name
@@ -17,20 +21,19 @@ spec:
       prometheus:
         address: http://prometheus:9090
         query: |
-          sum(rate(http_server_requests_total{service="{{args.service-name}}",status!~"5.."}[2m])) /
-          sum(rate(http_server_requests_total{service="{{args.service-name}}"}[2m]))
+          sum(rate(http_server_requests_seconds_count{service="{{args.service-name}}",status!~"5.."}[2m])) /
+          sum(rate(http_server_requests_seconds_count{service="{{args.service-name}}"}[2m]))
 
 ---
 apiVersion: argoproj.io/v1alpha1
 kind: AnalysisTemplate
 metadata:
   name: latency-check
-  namespace: clinical-mlops
 spec:
   args:
   - name: service-name
   - name: latency-threshold
-    value: "100ms"
+    value: "0.5"
   metrics:
   - name: latency-p95
     interval: 30s
@@ -42,7 +45,7 @@ spec:
         address: http://prometheus:9090
         query: |
           histogram_quantile(0.95,
-            sum(rate(http_server_request_duration_seconds_bucket{service="{{args.service-name}}"}[2m])) by (le)
+            sum(rate(http_server_requests_seconds_bucket{service="{{args.service-name}}"}[2m])) by (le)
           )
 
 ---
@@ -50,7 +53,6 @@ apiVersion: argoproj.io/v1alpha1
 kind: AnalysisTemplate
 metadata:
   name: availability-check
-  namespace: clinical-mlops
 spec:
   args:
   - name: service-name
@@ -71,7 +73,6 @@ apiVersion: argoproj.io/v1alpha1
 kind: AnalysisTemplate
 metadata:
   name: error-rate
-  namespace: clinical-mlops
 spec:
   args:
   - name: service-name
@@ -87,5 +88,5 @@ spec:
       prometheus:
         address: http://prometheus:9090
         query: |
-          sum(rate(http_server_requests_total{service="{{args.service-name}}",status=~"5.."}[2m])) /
-          sum(rate(http_server_requests_total{service="{{args.service-name}}"}[2m]))
+          sum(rate(http_server_requests_seconds_count{service="{{args.service-name}}",status=~"5.."}[2m])) /
+          sum(rate(http_server_requests_seconds_count{service="{{args.service-name}}"}[2m]))

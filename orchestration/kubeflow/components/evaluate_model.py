@@ -1,3 +1,4 @@
+# Pipeline sketch: placeholder component; returns fixed values and does no real work.
 """
 Kubeflow Pipeline Component: Model Evaluation
 Evaluates trained clinical trial models
@@ -10,7 +11,8 @@ def evaluate_model(
     model_path: str,
     test_data_path: str,
     metrics_output_path: str = "/tmp/metrics",
-) -> NamedTuple('Outputs', [('metrics', dict), ('passed_threshold', bool)]):
+    min_accuracy: float = 0.80,
+) -> NamedTuple('Outputs', [('metrics', dict), ('accuracy', float), ('passed_threshold', bool)]):
     """
     Evaluate a trained model
 
@@ -18,9 +20,10 @@ def evaluate_model(
         model_path: Path to trained model
         test_data_path: Path to test data
         metrics_output_path: Path to save evaluation metrics
+        min_accuracy: Accuracy a model must reach to pass
 
     Returns:
-        Tuple of (metrics, passed_threshold)
+        Tuple of (metrics, accuracy, passed_threshold)
     """
     import json
     from collections import namedtuple
@@ -43,16 +46,15 @@ def evaluate_model(
         }
     }
 
-    # Check if model meets threshold
-    threshold = 0.80
-    passed_threshold = metrics["accuracy"] >= threshold
+    accuracy = metrics["accuracy"]
+    passed_threshold = accuracy >= min_accuracy
 
     print(f"Evaluation simulation complete")
     print(f"Sample metrics: {json.dumps(metrics, indent=2)}")
-    print(f"Passed threshold ({threshold}): {passed_threshold}")
+    print(f"Passed threshold ({min_accuracy}): {passed_threshold}")
 
-    outputs = namedtuple('Outputs', ['metrics', 'passed_threshold'])
-    return outputs(metrics, passed_threshold)
+    outputs = namedtuple('Outputs', ['metrics', 'accuracy', 'passed_threshold'])
+    return outputs(metrics, accuracy, passed_threshold)
 
 
 if __name__ == '__main__':

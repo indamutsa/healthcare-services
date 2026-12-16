@@ -1,6 +1,12 @@
+# Pipeline sketch: placeholder components return fixed values; not run, compiled in CI, or deployed.
 """
 Kubeflow Training Pipeline
-End-to-end model training pipeline for clinical trials
+Sketch of a model training pipeline for clinical trials.
+
+The component bodies are placeholders that return fixed values, so the evaluation result that
+gates registration is not a measurement. The gate itself is real KFP structure: registration runs
+only when the evaluated accuracy reaches the min_accuracy pipeline parameter. Requires the KFP v1
+SDK (see requirements.txt); an import failure is raised, not skipped.
 """
 
 def create_training_pipeline(
@@ -15,18 +21,14 @@ def create_training_pipeline(
     - Feature engineering  
     - Model training
     - Model evaluation
-    - Model registration
+    - Model registration, only if accuracy reaches min_accuracy
 
     Args:
         experiment_name: Name of the MLflow experiment
         pipeline_name: Name of the pipeline
     """
-    try:
-        from kfp import dsl
-        from kfp.components import create_component_from_func
-    except ImportError:
-        print("KFP is unavailable. Pipeline definition skipped.")
-        return None
+    from kfp import dsl
+    from kfp.components import create_component_from_func
 
     # Import component functions
     import sys
@@ -55,6 +57,7 @@ def create_training_pipeline(
         data_path: str = '/data/clinical_data.parquet',
         model_name: str = 'clinical_trial_predictor',
         model_type: str = 'random_forest',
+        min_accuracy: float = 0.80,
     ):
         """Training pipeline definition"""
         
@@ -78,14 +81,16 @@ def create_training_pipeline(
         # Step 4: Evaluate model
         eval_task = evaluate_op(
             model_path=train_task.outputs['model_path'],
-            test_data_path=data_path
+            test_data_path=data_path,
+            min_accuracy=min_accuracy
         )
         
-        # Step 5: Register model if evaluation passes
-        register_task = register_op(
-            model_path=train_task.outputs['model_path'],
-            model_name=model_name
-        ).after(eval_task)
+        # Step 5: Register the model only if the evaluated accuracy reaches the threshold
+        with dsl.Condition(eval_task.outputs['accuracy'] >= min_accuracy):
+            register_op(
+                model_path=train_task.outputs['model_path'],
+                model_name=model_name
+            )
     
     return training_pipeline
 

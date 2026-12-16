@@ -93,7 +93,6 @@ check_training_prerequisites() {
         true
 
     if check_service_running minio; then
-        docker exec minio mc alias set myminio http://localhost:9000 minioadmin minioadmin >/dev/null 2>&1 || true
         run_ml_pipeline_check "Offline features available in MinIO" \
             "docker exec minio mc ls myminio/clinical-mlops/features/offline/ --recursive 2>/dev/null | head -1" \
             true
@@ -187,7 +186,6 @@ inspect_ml_pipeline_outputs() {
     fi
 
     if check_service_running minio; then
-        docker exec minio mc alias set myminio http://localhost:9000 minioadmin minioadmin >/dev/null 2>&1 || true
         local artifact_files
         artifact_files=$(docker exec minio mc ls myminio/mlflow-artifacts --recursive 2>/dev/null | wc -l || echo "0")
         echo "  Artifact Objects (MinIO): ${artifact_files}"

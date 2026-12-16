@@ -1,37 +1,49 @@
+# Example, not part of the Kustomize route.
+# Apply the first policy in the workload namespace and the second in istio-system.
+# Paths match the Java clinical-data-gateway (/api/clinical, /actuator/health).
 apiVersion: security.istio.io/v1beta1
 kind: AuthorizationPolicy
 metadata:
-  name: allow-all
-  namespace: clinical-mlops
+  name: clinical-gateway-allow
 spec:
   selector:
-    {}
+    matchLabels:
+      app: clinical-data-gateway
+  action: ALLOW
   rules:
+  # API calls: only through the ingress gateway, and only with an Authorization header.
   - from:
     - source:
-        principals: ["*"]
-  - to:
+        principals: ["cluster.local/ns/istio-system/sa/istio-ingressgateway-service-account"]
+    to:
     - operation:
-        methods: ["*"]
-  when:
-  - key: request.headers[authorization]
-    values: ["*"]
-
+        methods: ["GET", "POST"]
+        paths: ["/api/clinical/*"]
+    when:
+    - key: request.headers[authorization]
+      values: ["*"]
+  # Health checks from the gateway only.
+  - from:
+    - source:
+        principals: ["cluster.local/ns/istio-system/sa/istio-ingressgateway-service-account"]
+    to:
+    - operation:
+        methods: ["GET"]
+        paths: ["/actuator/health", "/actuator/health/*"]
 ---
 apiVersion: security.istio.io/v1beta1
 kind: AuthorizationPolicy
 metadata:
-  name: deny-pods
-  namespace: clinical-mlops
+  name: deny-unlisted-api-paths
+  namespace: istio-system
 spec:
   selector:
     matchLabels:
-      app: istio-ingressgateway
+      istio: ingressgateway
+  action: DENY
   rules:
-  - from:
-    - source:
-        notPrincipals: ["cluster.local/ns/istio-system/sa/istio-ingressgateway-service-account"]
+  # On the API host, reject every path except the gateway API and its health endpoint.
   - to:
     - operation:
-        methods: ["GET", "POST"]
-        paths: ["/api/v1/*", "/health"]
+        hosts: ["api.clinical-mlops.local"]
+        notPaths: ["/api/clinical/*", "/actuator/health", "/actuator/health/*"]

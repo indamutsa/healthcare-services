@@ -8,7 +8,7 @@ import sys
 from pyspark.sql import DataFrame
 from pyspark.sql.functions import (
     col, from_json, to_timestamp, current_timestamp, 
-    lit, window, count, avg, stddev, min as spark_min, max as spark_max
+    lit
 )
 from pyspark.sql.types import StructType, StructField, StringType, IntegerType, DoubleType
 
@@ -78,6 +78,10 @@ class StreamingProcessor:
         self.s3_bucket = s3_bucket
         self.silver_prefix = f"s3a://{s3_bucket}/processed"
         self.checkpoint_base = f"s3a://{s3_bucket}/checkpoints"
+        self.starting_offsets = os.getenv("KAFKA_STARTING_OFFSETS", "earliest")
+        self.fail_on_data_loss = os.getenv("KAFKA_FAIL_ON_DATA_LOSS", "true").lower()
+        if self.fail_on_data_loss not in {"true", "false"}:
+            raise ValueError("KAFKA_FAIL_ON_DATA_LOSS must be true or false")
         
         print(f"[OK] Initialized StreamingProcessor")
         print(f"  Kafka: {kafka_bootstrap_servers}")
@@ -99,8 +103,8 @@ class StreamingProcessor:
             .format("kafka") \
             .option("kafka.bootstrap.servers", self.kafka_servers) \
             .option("subscribe", topic) \
-            .option("startingOffsets", "latest") \
-            .option("failOnDataLoss", "false") \
+            .option("startingOffsets", self.starting_offsets) \
+            .option("failOnDataLoss", self.fail_on_data_loss) \
             .option("maxOffsetsPerTrigger", "1000") \
             .load()
     
@@ -137,12 +141,14 @@ class StreamingProcessor:
         # Validate records
         validated_stream = validate_vitals(parsed_stream)
         
-        # Log invalid records (for monitoring)
+        # Report counts without exposing invalid records.
         invalid_count_query = validated_stream.filter(~col("is_valid")) \
             .writeStream \
             .outputMode("append") \
-            .format("console") \
-            .option("truncate", "false") \
+            .foreachBatch(lambda batch, batch_id: print(
+                f"Invalid vitals in batch {batch_id}: {batch.count()}"
+            )) \
+            .option("checkpointLocation", f"{self.checkpoint_base}/vitals_invalid_counts") \
             .queryName("vitals_invalid_records") \
             .trigger(processingTime="30 seconds") \
             .start()
@@ -234,69 +240,6 @@ class StreamingProcessor:
         
         return [parquet_query]
     
-    def start_monitoring_console(self):
-        """
-        Console output for monitoring streaming progress.
-        Shows real-time statistics in 30-second windows.
-        """
-        print("\n" + "="*60)
-        print("Starting monitoring console (30-second windows)")
-        print("="*60)
-        
-        # Read vitals stream
-        vitals_stream = self.read_kafka_stream("patient-vitals")
-        parsed_vitals = vitals_stream.select(
-            from_json(col("value").cast("string"), VITALS_SCHEMA).alias("data")
-        ).select("data.*")
-        
-        # Convert timestamp
-        parsed_vitals = parsed_vitals.withColumn(
-            "timestamp",
-            to_timestamp(col("timestamp"))
-        )
-        
-        # Aggregate stats in 30-second tumbling windows
-        vitals_stats = parsed_vitals \
-            .withWatermark("timestamp", "1 minute") \
-            .groupBy(window(col("timestamp"), "30 seconds")) \
-            .agg(
-                count("*").alias("total_records"),
-                avg("heart_rate").alias("avg_heart_rate"),
-                stddev("heart_rate").alias("stddev_heart_rate"),
-                avg("blood_pressure_systolic").alias("avg_bp_systolic"),
-                avg("temperature").alias("avg_temperature"),
-                spark_min("spo2").alias("min_spo2"),
-                spark_max("spo2").alias("max_spo2")
-            ) \
-            .select(
-                col("window.start").alias("window_start"),
-                col("window.end").alias("window_end"),
-                "total_records",
-                "avg_heart_rate",
-                "stddev_heart_rate",
-                "avg_bp_systolic",
-                "avg_temperature",
-                "min_spo2",
-                "max_spo2"
-            )
-        
-        # Write to console
-        console_query = vitals_stats \
-            .writeStream \
-            .outputMode("update") \
-            .format("console") \
-            .option("truncate", "false") \
-            .option("numRows", "5") \
-            .queryName("vitals_monitoring") \
-            .trigger(processingTime="30 seconds") \
-            .start()
-        
-        print("[OK] Console monitoring started")
-        print("  Window: 30 seconds")
-        print("  Metrics: count, avg HR, avg BP, temperature, SpO2")
-        
-        return [console_query]
-    
     def run_all_streams(self):
         """
         Start all streaming queries and wait.
@@ -310,13 +253,11 @@ class StreamingProcessor:
         queries = []
         queries.extend(self.process_vitals_stream())
         queries.extend(self.process_adverse_events_stream())
-        queries.extend(self.start_monitoring_console())
         
         print("\n" + "="*60)
         print("[OK] All streams running")
         print("="*60)
         print("Press Ctrl+C to stop gracefully")
-        print("Monitor progress in console output above")
         print("Check Spark UI at http://<driver-ip>:4040")
         print("="*60 + "\n")
         
@@ -354,13 +295,12 @@ def main():
     
     # Create processor
     processor = StreamingProcessor(spark, kafka_servers, s3_bucket)
-    processor = StreamingProcessor(spark, kafka_servers, s3_bucket)
     
     # Run all streams (blocks until interrupted)
-    processor.run_all_streams()
-    
-    # Cleanup
-    spark.stop()
+    try:
+        processor.run_all_streams()
+    finally:
+        spark.stop()
     print("\n[OK] Streaming processor terminated")
 
 

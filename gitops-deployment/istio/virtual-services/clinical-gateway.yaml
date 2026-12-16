@@ -1,37 +1,46 @@
+# Example, not part of the Kustomize route.
+# Routes match the Java clinical-data-gateway: the API lives under /api/clinical
+# and Spring Boot Actuator serves health at /actuator/health. The Service is
+# expected on port 80 (container port 8080), as in examples/manifests/data-ingestion.
+# The route named "primary" is the one Argo Rollouts shifts between the stable and
+# canary Services (argo-rollouts/canary-strategies).
 apiVersion: networking.istio.io/v1beta1
 kind: VirtualService
 metadata:
-  name: clinical-gateway
-  namespace: clinical-mlops
+  name: clinical-gateway-vs
 spec:
   hosts:
   - "api.clinical-mlops.local"
   gateways:
   - clinical-mlops-gateway
   http:
-  - match:
+  - name: primary
+    match:
     - uri:
-        prefix: /api/v1
+        prefix: /api/clinical
     route:
     - destination:
         host: clinical-data-gateway
         port:
-          number: 8000
-    fault:
-      delay:
-        percentage:
-          value: 0.1
-        fixedDelay: 5s
+          number: 80
+      weight: 100
+    - destination:
+        host: clinical-data-gateway-canary
+        port:
+          number: 80
+      weight: 0
     retries:
       attempts: 3
       perTryTimeout: 2s
+      retryOn: gateway-error,connect-failure
     timeout: 10s
-  - match:
+  - name: health
+    match:
     - uri:
-        prefix: /health
+        prefix: /actuator/health
     route:
     - destination:
         host: clinical-data-gateway
         port:
-          number: 8000
+          number: 80
     timeout: 5s

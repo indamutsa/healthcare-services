@@ -23,11 +23,16 @@ logs/
 # Docker volumes
 **/data/
 **/logs/
+# Unit tests for the data layer live in tests/unit/data
+!tests/unit/data/
+!tests/unit/data/**
 
 # Environment variables
 .env
 .env.local
 .env.production
+.env.*
+!.env.template
 *.env
 !*.env.template
 

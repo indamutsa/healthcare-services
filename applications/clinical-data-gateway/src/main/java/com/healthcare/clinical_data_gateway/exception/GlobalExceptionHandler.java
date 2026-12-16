@@ -139,7 +139,7 @@ public class GlobalExceptionHandler {
     public ResponseEntity<Map<String, Object>> handleJsonProcessingException(
             com.fasterxml.jackson.core.JsonProcessingException ex, WebRequest request) {
         
-        log.error("JSON processing error in clinical data: {}", ex.getMessage());
+        log.error("JSON processing error in clinical data: {}", ex.getClass().getSimpleName());
         
         Map<String, Object> errorResponse = createBaseErrorResponse(
                 "JSON_PROCESSING_ERROR",
@@ -159,7 +159,7 @@ public class GlobalExceptionHandler {
     public ResponseEntity<Map<String, Object>> handleIllegalArgumentException(
             IllegalArgumentException ex, WebRequest request) {
         
-        log.warn("Illegal argument in clinical data processing: {}", ex.getMessage());
+        log.warn("Illegal argument in clinical data processing: {}", ex.getClass().getSimpleName());
         
         Map<String, Object> errorResponse = createBaseErrorResponse(
                 "INVALID_ARGUMENT",

@@ -1,20 +1,18 @@
 # ---- Build stage ----
-FROM eclipse-temurin:17-jdk-jammy AS build
+# Pinned Maven image; the Maven wrapper is not tracked, so it is not used.
+FROM maven:3.9.9-eclipse-temurin-17 AS build
 
 WORKDIR /app
 
-# Copy Maven wrapper + pom first for better caching
-COPY mvnw .
-COPY mvnw.cmd .
-COPY .mvn .mvn
+# Copy pom first for better layer caching
 COPY pom.xml .
 
 # Pre-download dependencies
-RUN chmod +x ./mvnw && ./mvnw -B dependency:go-offline
+RUN mvn -B -q dependency:go-offline
 
 # Copy sources and build
 COPY src src
-RUN ./mvnw -B clean package -DskipTests
+RUN mvn -B -q clean package -DskipTests
 
 
 # ---- Runtime stage ----
@@ -40,4 +38,4 @@ EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=3s --start-period=60s --retries=3 \
   CMD curl -fsS http://localhost:${SERVER_PORT:-8080}/actuator/health || exit 1
 
-ENTRYPOINT ["sh", "-c", "java $JAVA_OPTS -jar /app/app.jar"]
+ENTRYPOINT ["sh", "-c", "exec java $JAVA_OPTS -jar /app/app.jar"]

@@ -1,8 +1,8 @@
+# Example, not part of the Kustomize route. The otel provider must be defined in the Istio mesh config.
 apiVersion: telemetry.istio.io/v1alpha1
 kind: Telemetry
 metadata:
   name: default
-  namespace: clinical-mlops
 spec:
   metrics:
   - providers:

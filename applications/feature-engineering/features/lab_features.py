@@ -1,152 +1,130 @@
 """
 Lab result feature generation.
+
+Every feature is point in time: a vitals row at timestamp t only sees lab results
+with result time <= t, and recency is measured from t, not from the run date.
+The same rules are stated in plain pandas in point_in_time.py.
 """
+
+from functools import reduce
+from operator import or_
+from typing import Dict, List
 
 from pyspark.sql import DataFrame
 from pyspark.sql.functions import (
-    col, lit, when, coalesce, last, datediff, current_date, count
+    col, count, expr, lit, max as spark_max, max_by, min_by, unix_timestamp, upper
 )
-from pyspark.sql.window import Window
-from typing import Dict, List
+
+KEY = ["patient_id", "timestamp"]
+SECONDS_PER_DAY = 86400.0
+
+# Reference ranges for synthetic lab records (test names are upper-cased in Silver).
+ABNORMAL_RANGES = {
+    "ALT": (7, 56),
+    "AST": (10, 40),
+    "CREATININE": (0.6, 1.2),
+}
+ABNORMAL_WINDOW_DAYS = 7
 
 
 class LabFeatureGenerator:
     """
     Generate features from lab test results.
     """
-    
+
     def __init__(self, config: Dict):
         """
         Initialize with feature configuration.
-        
+
         Args:
             config: Feature configuration dictionary
         """
         self.config = config
         self.lab_config = config['feature_groups']['lab_results']
         self.tests = self.lab_config['tests']
-        
+
         print(f"[OK] Initialized LabFeatureGenerator")
         print(f"  Tracking {len(self.tests)} lab tests")
-    
+
     def generate_features(self, vitals_df: DataFrame, labs_df: DataFrame) -> DataFrame:
         """
-        Generate lab-based features.
-        
+        Generate point-in-time lab features.
+
         Args:
-            vitals_df: Patient vitals DataFrame (for timestamps)
-            labs_df: Lab results DataFrame
-            
+            vitals_df: Patient vitals DataFrame (defines the prediction timestamps)
+            labs_df: Lab results DataFrame (include earlier days for recency)
+
         Returns:
             DataFrame with lab features
         """
         print(f"\n{'='*60}")
         print("Generating Lab Features")
         print(f"{'='*60}")
-        
+
+        keys = vitals_df.select(*KEY).distinct()
+        labs = labs_df.select(
+            col("patient_id").alias("_lab_patient"),
+            upper(col("test_name")).alias("_lab_test"),
+            col("value").cast("double").alias("_lab_value"),
+            col("timestamp").alias("_lab_ts"),
+        ).where(col("_lab_ts").isNotNull() & col("_lab_value").isNotNull())
+
+        # Each (patient, vitals timestamp) pairs only with labs resulted at or before it.
+        history = keys.join(
+            labs,
+            (col("patient_id") == col("_lab_patient")) & (col("_lab_ts") <= col("timestamp")),
+            "inner",
+        )
+
+        per_test = history.groupBy(*KEY, "_lab_test").agg(
+            max_by("_lab_value", "_lab_ts").alias("_latest"),
+            min_by("_lab_value", "_lab_ts").alias("_baseline"),
+            spark_max("_lab_ts").alias("_last_ts"),
+        )
+
         result_df = vitals_df
-        
-        # Create window for getting latest lab value per patient per test
-        latest_window = Window \
-            .partitionBy("patient_id", "test_name") \
-            .orderBy(col("timestamp").desc())
-        
-        # Get baseline (first ever) lab values
-        baseline_window = Window \
-            .partitionBy("patient_id", "test_name") \
-            .orderBy(col("timestamp").asc())
-        
-        # Add baseline values
-        labs_with_baseline = labs_df \
-            .withColumn("baseline_value", last("value", ignorenulls=True).over(baseline_window))
-        
         feature_count = 0
-        
-        # Generate features for each test
+
         for test in self.tests:
             print(f"\n  Processing test: {test}")
-            
-            # Filter to specific test
-            test_df = labs_with_baseline.filter(col("test_name") == test)
-            
-            # Latest value
-            latest_feature = f"lab_{test}_latest"
-            test_latest = test_df \
-                .withColumn("row_num", row_number().over(latest_window)) \
-                .filter(col("row_num") == 1) \
-                .select("patient_id", col("value").alias(latest_feature))
-            
-            result_df = result_df.join(test_latest, "patient_id", "left")
-            feature_count += 1
-            
-            # Change from baseline
-            change_feature = f"lab_{test}_change_from_baseline"
-            test_change = test_df \
-                .withColumn("row_num", row_number().over(latest_window)) \
-                .filter(col("row_num") == 1) \
-                .withColumn(
-                    change_feature,
-                    col("value") - col("baseline_value")
-                ) \
-                .select("patient_id", change_feature)
-            
-            result_df = result_df.join(test_change, "patient_id", "left")
-            feature_count += 1
-            
-            # Days since last test
-            days_feature = f"lab_{test}_days_since_last"
-            test_days = test_df \
-                .withColumn("row_num", row_number().over(latest_window)) \
-                .filter(col("row_num") == 1) \
-                .withColumn(
-                    days_feature,
-                    datediff(current_date(), col("timestamp"))
-                ) \
-                .select("patient_id", days_feature)
-            
-            result_df = result_df.join(test_days, "patient_id", "left")
-            feature_count += 1
-        
-        # Abnormal count in last 7 days
-        abnormal_count_feature = "lab_abnormal_count_7d"
-        
-        # Use fixed thresholds for synthetic lab records.
-        abnormal_conditions = (
-            ((col("test_name") == "ALT") & ((col("value") < 7) | (col("value") > 56))) |
-            ((col("test_name") == "AST") & ((col("value") < 10) | (col("value") > 40))) |
-            ((col("test_name") == "creatinine") & ((col("value") < 0.6) | (col("value") > 1.2)))
-            # Add more conditions for other tests
-        )
-        
-        abnormal_df = labs_df \
-            .filter(datediff(current_date(), col("timestamp")) <= 7) \
-            .filter(abnormal_conditions) \
-            .groupBy("patient_id") \
-            .agg(count("*").alias(abnormal_count_feature))
-        
-        result_df = result_df.join(abnormal_df, "patient_id", "left") \
-            .fillna({abnormal_count_feature: 0})
-        
+            test_features = per_test.where(col("_lab_test") == test.upper()).select(
+                *KEY,
+                col("_latest").alias(f"lab_{test}_latest"),
+                (col("_latest") - col("_baseline")).alias(f"lab_{test}_change_from_baseline"),
+                ((unix_timestamp(col("timestamp")) - unix_timestamp(col("_last_ts")))
+                 / lit(SECONDS_PER_DAY)).alias(f"lab_{test}_days_since_last"),
+            )
+            result_df = result_df.join(test_features, KEY, "left")
+            feature_count += 3
+
+        abnormal = reduce(or_, [
+            (col("_lab_test") == name) & ((col("_lab_value") < low) | (col("_lab_value") > high))
+            for name, (low, high) in ABNORMAL_RANGES.items()
+        ])
+        abnormal_counts = history \
+            .where(col("_lab_ts") > col("timestamp") - expr(f"INTERVAL {ABNORMAL_WINDOW_DAYS} DAYS")) \
+            .where(abnormal) \
+            .groupBy(*KEY) \
+            .agg(count(lit(1)).alias("lab_abnormal_count_7d"))
+
+        result_df = result_df.join(abnormal_counts, KEY, "left") \
+            .fillna({"lab_abnormal_count_7d": 0})
         feature_count += 1
-        
+
         print(f"\n  [OK] Generated {feature_count} lab features")
         return result_df
-    
+
     def get_feature_names(self) -> List[str]:
         """Get list of all lab feature names."""
         features = []
-        
+
         for test in self.tests:
             features.extend([
                 f"lab_{test}_latest",
                 f"lab_{test}_change_from_baseline",
                 f"lab_{test}_days_since_last"
             ])
-        
+
         features.append("lab_abnormal_count_7d")
-        
+
         return features
-
-
-# Import row_number
-from pyspark.sql.functions import row_number

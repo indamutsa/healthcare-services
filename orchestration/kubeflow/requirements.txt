@@ -1,0 +1,2 @@
+# Kubeflow Pipelines SDK v1 API (kfp.components.create_component_from_func)
+kfp==1.8.22

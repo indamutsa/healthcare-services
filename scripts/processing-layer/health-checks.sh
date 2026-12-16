@@ -169,7 +169,6 @@ inspect_spark_outputs() {
         return
     fi
 
-    docker exec minio mc alias set myminio http://localhost:9000 minioadmin minioadmin >/dev/null 2>&1 || true
 
     local silver_count
     silver_count=$(docker exec minio mc ls myminio/clinical-mlops/processed/ --recursive 2>/dev/null | wc -l || echo "0")

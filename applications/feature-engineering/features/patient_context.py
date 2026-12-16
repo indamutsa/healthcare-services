@@ -4,8 +4,9 @@ Patient context feature generation.
 
 from pyspark.sql import DataFrame
 from pyspark.sql.functions import (
-    col, lit, when, datediff, current_date
+    col, lit, when, datediff, min as spark_min
 )
+from pyspark.sql.window import Window
 from typing import Dict, List
 
 
@@ -43,10 +44,13 @@ class PatientContextGenerator:
         result_df = df
         feature_count = 0
         
-        # Use the row timestamp as a proxy for the enrollment date.
+        # Enrollment dates are not in the Silver data. Use the patient's first observed
+        # timestamp in the loaded data as the reference. It is anchored to the data, not
+        # to the run date, and later observations never change it for earlier rows.
+        first_seen = spark_min(col("timestamp")).over(Window.partitionBy("patient_id"))
         result_df = result_df.withColumn(
             "days_since_enrollment",
-            datediff(current_date(), col("timestamp"))
+            datediff(col("timestamp"), first_seen)
         )
         feature_count += 1
         print(f"  [OK] Generated days_since_enrollment")

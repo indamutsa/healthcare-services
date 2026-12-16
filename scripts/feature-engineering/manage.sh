@@ -141,50 +141,8 @@ start_feature_engineering() {
 
 # Stop feature engineering services (CASCADE STOP: stops Level 3 -> 2 -> 1 -> 0)
 stop_feature_engineering() {
-    local remove_volumes=${1:-true}
-    local cascade=${2:-true}
-
-    print_header "Cascade Stop: Level 3 -> 2 -> 1 -> 0"
-
-    echo -e "${YELLOW}This will stop levels: 3, 2, 1, 0${NC}"
-    echo ""
-
     print_level_header 3 "Stopping"
-
-    if check_level_running 3; then
-        echo "Services to stop:"
-        for service in ${LEVEL_SERVICES[3]}; do
-            if check_service_running "$service"; then
-                echo -e "  - $service ${RED}[STOPPING]${NC}"
-            else
-                echo -e "  - $service ${YELLOW}[ALREADY STOPPED]${NC}"
-            fi
-        done
-        echo ""
-
-        log_info "Stopping feature engineering services..."
-        docker_compose_down 3 "$remove_volumes"
-
-        if [ "$remove_volumes" = true ]; then
-            log_warning "Volumes removed - feature artifacts may be deleted"
-        fi
-
-        echo ""
-        log_success "Level 3 stopped"
-    else
-        log_warning "Level 3 is already stopped"
-    fi
-
-    # Then cascade to lower levels if requested
-    if [ "$cascade" = true ]; then
-        echo ""
-        stop_data_processing "$remove_volumes" "$cascade"
-        echo ""
-        log_success "Cascade stop complete (Levels 3 -> 0 stopped)"
-    else
-        echo ""
-        log_success "Level 3 stopped (no cascade)"
-    fi
+    docker_compose_down 3
 }
 
 # Restart feature engineering services
@@ -192,7 +150,7 @@ restart_feature_engineering() {
     print_level_header 3 "Restarting"
 
     log_info "Restarting feature engineering..."
-    stop_feature_engineering false
+    stop_feature_engineering
     sleep 5
     start_feature_engineering false
 
@@ -210,7 +168,7 @@ rebuild_feature_engineering() {
     echo ""
 
     log_info "Step 1: Stopping services..."
-    stop_feature_engineering false
+    stop_feature_engineering
 
     log_info "Step 2: Building images..."
     docker_compose_build 3

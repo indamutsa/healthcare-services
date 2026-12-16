@@ -6,7 +6,7 @@ import logging
 import threading
 import time
 from dataclasses import dataclass
-from typing import Any, Optional
+from typing import Any, Optional, Tuple
 
 import mlflow
 from mlflow.tracking import MlflowClient
@@ -24,6 +24,8 @@ class LoadedModel:
     version: str
     run_id: str
     loaded_at: float
+    # Raw feature names from the model signature, in training order; None if unsigned.
+    feature_names: Optional[Tuple[str, ...]] = None
 
 
 class ModelLoader:
@@ -62,7 +64,7 @@ class ModelLoader:
         if latest is None:
             return False
 
-        if latest.version != self._cached.version:
+        if str(latest.version) != self._cached.version:
             _LOGGER.info(
                 "Detected newer model version",
                 extra={"old_version": self._cached.version, "new_version": latest.version},
@@ -80,17 +82,21 @@ class ModelLoader:
                 f"{self._settings.model_name}"
             )
 
-        model_uri = f"models:/{self._settings.model_name}/{self._settings.model_stage}"
+        # Load the exact version that was looked up, not the stage, so the reported
+        # version always matches the weights in memory even if a promotion races the load.
+        model_uri = f"models:/{self._settings.model_name}/{latest.version}"
         _LOGGER.info(
             "Loading model from MLflow",
             extra={"model_uri": model_uri, "version": latest.version, "run_id": latest.run_id},
         )
         model = mlflow.pyfunc.load_model(model_uri=model_uri)
+        input_schema = model.metadata.get_input_schema() if model.metadata else None
         loaded = LoadedModel(
             model=model,
-            version=latest.version,
+            version=str(latest.version),
             run_id=latest.run_id,
             loaded_at=time.time(),
+            feature_names=tuple(input_schema.input_names()) if input_schema else None,
         )
         self._last_checked = loaded.loaded_at
         return loaded

@@ -16,18 +16,6 @@ variable "aws_region" {
   default     = "us-west-2"
 }
 
-variable "kubeconfig_path" {
-  description = "Path to kubeconfig file"
-  type        = string
-  default     = "~/.kube/config"
-}
-
-variable "kubeconfig_context" {
-  description = "Kubernetes context name"
-  type        = string
-  default     = ""
-}
-
 variable "vpc_cidr" {
   description = "CIDR block for VPC"
   type        = string
@@ -52,16 +40,21 @@ variable "private_subnet_cidrs" {
   default     = ["10.0.10.0/24", "10.0.20.0/24"]
 }
 
+variable "cluster_endpoint_public_access" {
+  description = "Expose the EKS API endpoint publicly. Keep false to use only the private endpoint."
+  type        = bool
+  default     = false
+}
+
 variable "public_access_cidrs" {
-  description = "CIDR blocks for public API access"
+  description = "Explicit CIDR blocks allowed to reach the public EKS API endpoint. Used only when cluster_endpoint_public_access is true; 0.0.0.0/0 is rejected."
   type        = list(string)
-  default     = ["0.0.0.0/0"]
+  default     = []
 }
 
 variable "kubernetes_version" {
-  description = "Kubernetes version for EKS cluster"
+  description = "Kubernetes version for EKS cluster; set a version EKS currently supports"
   type        = string
-  default     = "1.27"
 }
 
 variable "min_node_count" {
@@ -105,13 +98,6 @@ variable "db_username" {
   description = "Database username"
   type        = string
   default     = "postgres"
-}
-
-variable "db_password" {
-  description = "Database password"
-  type        = string
-  sensitive   = true
-  default     = "changeme"
 }
 
 variable "allocated_storage" {
@@ -158,8 +144,12 @@ variable "redis_node_type" {
 }
 
 variable "redis_auth_token" {
-  description = "Auth token for Redis"
+  description = "Auth token for Redis (16-128 characters). Supply with TF_VAR_redis_auth_token; there is no default."
   type        = string
   sensitive   = true
-  default     = "changeme123"
+
+  validation {
+    condition     = length(var.redis_auth_token) >= 16 && length(var.redis_auth_token) <= 128
+    error_message = "redis_auth_token must be 16-128 characters."
+  }
 }

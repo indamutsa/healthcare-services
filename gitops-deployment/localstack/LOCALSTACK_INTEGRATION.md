@@ -5,7 +5,7 @@
 This setup pairs MinIO with LocalStack for local development and testing of AWS-compatible services:
 
 - **MinIO** (port `9000`): Provides S3-compatible object storage.
-- **LocalStack** (port `4566`): Emulates non-S3 AWS services locally (SQS, SNS, DynamoDB, Secrets Manager, CloudWatch Logs, Kinesis, EventBridge, SSM, IAM/STS, KMS, ECR, Lambda, Step Functions).
+- **LocalStack** (port `4566`): Emulates non-S3 AWS services locally (SQS, SNS, DynamoDB, Secrets Manager, CloudWatch Logs, Kinesis, EventBridge, SSM, IAM/STS, KMS, ECR, Step Functions). Lambda is not enabled because it needs host Docker access.
 
 ## Architecture
 
@@ -26,13 +26,13 @@ This setup pairs MinIO with LocalStack for local development and testing of AWS-
 |  - training-data        |       | Kinesis:     event streams      |
 |  - backups              |       | EventBridge: scheduled events   |
 |  - kubernetes-volumes   |       | SSM:         parameter store    |
-|                         |       | IAM / STS / KMS / ECR / Lambda  |
+|                         |       | IAM / STS / KMS / ECR           |
 +-------------------------+       +---------------------------------+
 ```
 
 ## Services Enabled
 
-Configured in `localstack/docker-compose.yml` (`SERVICES=sqs,sns,lambda,dynamodb,secretsmanager,ssm,cloudwatch,logs,events,kinesis,stepfunctions,iam,sts,kms,ecr`):
+Configured in `localstack/docker-compose.yml` (`SERVICES=sqs,sns,dynamodb,secretsmanager,ssm,cloudwatch,logs,events,kinesis,stepfunctions,iam,sts,kms,ecr`):
 
 | Service | Purpose |
 |---------|---------|
@@ -43,7 +43,6 @@ Configured in `localstack/docker-compose.yml` (`SERVICES=sqs,sns,lambda,dynamodb
 | CloudWatch / Logs | Application and audit log groups |
 | Kinesis | Event and prediction streams |
 | EventBridge | Event routing and scheduled rules |
-| Lambda | Serverless event processors |
 | SSM | Configuration parameters |
 | IAM / STS | Local role and policy testing |
 | KMS | Encryption key emulation |
@@ -57,17 +56,17 @@ S3 is handled by MinIO rather than LocalStack.
 
 ```bash
 cd gitops-deployment/localstack
-docker-compose up -d
+docker compose up -d
 
 # Check container status and logs
-docker-compose ps
-docker-compose logs -f localstack
+docker compose ps
+docker compose logs -f localstack
 ```
 
 ### 2. Deploy LocalStack in Kubernetes
 
 ```bash
-kubectl apply -f kubernetes-manifests/infrastructure/localstack.yaml
+kubectl apply -f examples/manifests/localstack.yaml
 kubectl wait --for=condition=ready pod -l app=localstack -n clinical-mlops --timeout=300s
 kubectl logs -f deployment/localstack -n clinical-mlops
 
@@ -85,8 +84,8 @@ bash init-scripts/01-create-resources.sh
 ### 4. Verify Resources
 
 ```bash
-export AWS_ACCESS_KEY_ID=test
-export AWS_SECRET_ACCESS_KEY=test
+export AWS_ACCESS_KEY_ID=<any-non-empty-value>
+export AWS_SECRET_ACCESS_KEY=<any-non-empty-value>
 export AWS_DEFAULT_REGION=us-east-1
 export AWS_ENDPOINT_URL=http://localhost:4566
 
@@ -100,14 +99,16 @@ aws secretsmanager list-secrets --endpoint-url="$AWS_ENDPOINT_URL"
 ### 1. Send a Message to SQS
 
 ```python
+import os
+
 import boto3
 
 sqs = boto3.client(
     "sqs",
     endpoint_url="http://localstack:4566",
     region_name="us-east-1",
-    aws_access_key_id="test",
-    aws_secret_access_key="test",
+    aws_access_key_id=os.environ["AWS_ACCESS_KEY_ID"],
+    aws_secret_access_key=os.environ["AWS_SECRET_ACCESS_KEY"],
 )
 
 queue_url = "http://localstack:4566/000000000000/clinical-events-queue"
@@ -123,14 +124,16 @@ print(f"Message ID: {response['MessageId']}")
 
 ```python
 from datetime import datetime
+import os
+
 import boto3
 
 dynamodb = boto3.resource(
     "dynamodb",
     endpoint_url="http://localstack:4566",
     region_name="us-east-1",
-    aws_access_key_id="test",
-    aws_secret_access_key="test",
+    aws_access_key_id=os.environ["AWS_ACCESS_KEY_ID"],
+    aws_secret_access_key=os.environ["AWS_SECRET_ACCESS_KEY"],
 )
 
 table = dynamodb.Table("model-metadata")
@@ -152,14 +155,16 @@ print("Model metadata stored")
 
 ```python
 import json
+import os
+
 import boto3
 
 secretsmanager = boto3.client(
     "secretsmanager",
     endpoint_url="http://localstack:4566",
     region_name="us-east-1",
-    aws_access_key_id="test",
-    aws_secret_access_key="test",
+    aws_access_key_id=os.environ["AWS_ACCESS_KEY_ID"],
+    aws_secret_access_key=os.environ["AWS_SECRET_ACCESS_KEY"],
 )
 
 response = secretsmanager.get_secret_value(SecretId="clinical-mlops/api-keys")
@@ -170,14 +175,16 @@ api_key = secret["api_key"]
 ### 4. Publish to an SNS Topic
 
 ```python
+import os
+
 import boto3
 
 sns = boto3.client(
     "sns",
     endpoint_url="http://localstack:4566",
     region_name="us-east-1",
-    aws_access_key_id="test",
-    aws_secret_access_key="test",
+    aws_access_key_id=os.environ["AWS_ACCESS_KEY_ID"],
+    aws_secret_access_key=os.environ["AWS_SECRET_ACCESS_KEY"],
 )
 
 topics = sns.list_topics()
@@ -196,14 +203,16 @@ print(f"Message published: {response['MessageId']}")
 
 ```python
 import time
+import os
+
 import boto3
 
 logs = boto3.client(
     "logs",
     endpoint_url="http://localstack:4566",
     region_name="us-east-1",
-    aws_access_key_id="test",
-    aws_secret_access_key="test",
+    aws_access_key_id=os.environ["AWS_ACCESS_KEY_ID"],
+    aws_secret_access_key=os.environ["AWS_SECRET_ACCESS_KEY"],
 )
 
 log_group = "/clinical-mlops/application"
@@ -339,9 +348,8 @@ aws secretsmanager list-secrets --endpoint-url=http://localhost:4566 | grep -c "
 ### LocalStack Fails to Start
 
 ```bash
-docker-compose logs localstack
+docker compose logs localstack
 lsof -i :4566 | grep LISTEN
-ls -l /var/run/docker.sock
 docker stats localstack
 ```
 

@@ -11,26 +11,9 @@ import json
 import logging
 from typing import Dict, Any, Optional, List
 
-# Conditional imports for Airflow
-# These will work when Airflow is available in the environment
-try:
-    from airflow.models import BaseOperator
-    from airflow.utils.decorators import apply_defaults
-    from airflow.exceptions import AirflowException
-    AIRFLOW_AVAILABLE = True
-except ImportError:
-    # Fallback for development/testing without Airflow
-    class BaseOperator:
-        def __init__(self, *args, **kwargs):
-            self.log = logging.getLogger(__name__)
-    
-    def apply_defaults(func):
-        return func
-    
-    class AirflowException(Exception):
-        pass
-    
-    AIRFLOW_AVAILABLE = False
+from airflow.models import BaseOperator
+from airflow.utils.decorators import apply_defaults
+from airflow.exceptions import AirflowException
 
 
 class MLflowCreateExperimentOperator(BaseOperator):
@@ -55,10 +38,9 @@ class MLflowCreateExperimentOperator(BaseOperator):
     def execute(self, context):
         try:
             # Get MLflow connection
-            if AIRFLOW_AVAILABLE:
-                from airflow.hooks.base import BaseHook
-                mlflow_conn = BaseHook.get_connection(self.mlflow_connection_id)
-                mlflow.set_tracking_uri(mlflow_conn.get_uri())
+            from airflow.hooks.base import BaseHook
+            mlflow_conn = BaseHook.get_connection(self.mlflow_connection_id)
+            mlflow.set_tracking_uri(mlflow_conn.get_uri())
             
             # Create experiment
             experiment = mlflow.get_experiment_by_name(self.experiment_name)
@@ -113,10 +95,9 @@ class MLflowLogModelOperator(BaseOperator):
     def execute(self, context):
         try:
             # Get MLflow connection
-            if AIRFLOW_AVAILABLE:
-                from airflow.hooks.base import BaseHook
-                mlflow_conn = BaseHook.get_connection(self.mlflow_connection_id)
-                mlflow.set_tracking_uri(mlflow_conn.get_uri())
+            from airflow.hooks.base import BaseHook
+            mlflow_conn = BaseHook.get_connection(self.mlflow_connection_id)
+            mlflow.set_tracking_uri(mlflow_conn.get_uri())
             
             # Set experiment
             mlflow.set_experiment(self.experiment_name)
@@ -144,9 +125,8 @@ class MLflowLogModelOperator(BaseOperator):
                 # Log clinical trials specific tags
                 mlflow.set_tag("clinical_trials_model", "true")
                 mlflow.set_tag("model_type", self.model_type)
-                if AIRFLOW_AVAILABLE:
-                    mlflow.set_tag("airflow_dag", context["dag"].dag_id)
-                    mlflow.set_tag("airflow_run_id", context["run_id"])
+                mlflow.set_tag("airflow_dag", context["dag"].dag_id)
+                mlflow.set_tag("airflow_run_id", context["run_id"])
                 
                 self.log.info(f"Successfully logged model to MLflow. Run ID: {run.info.run_id}")
                 
@@ -185,10 +165,9 @@ class MLflowRegisterModelOperator(BaseOperator):
     def execute(self, context):
         try:
             # Get MLflow connection
-            if AIRFLOW_AVAILABLE:
-                from airflow.hooks.base import BaseHook
-                mlflow_conn = BaseHook.get_connection(self.mlflow_connection_id)
-                mlflow.set_tracking_uri(mlflow_conn.get_uri())
+            from airflow.hooks.base import BaseHook
+            mlflow_conn = BaseHook.get_connection(self.mlflow_connection_id)
+            mlflow.set_tracking_uri(mlflow_conn.get_uri())
             
             # Create MLflow client
             client = MlflowClient()
@@ -259,10 +238,9 @@ class MLflowPromoteModelOperator(BaseOperator):
     def execute(self, context):
         try:
             # Get MLflow connection
-            if AIRFLOW_AVAILABLE:
-                from airflow.hooks.base import BaseHook
-                mlflow_conn = BaseHook.get_connection(self.mlflow_connection_id)
-                mlflow.set_tracking_uri(mlflow_conn.get_uri())
+            from airflow.hooks.base import BaseHook
+            mlflow_conn = BaseHook.get_connection(self.mlflow_connection_id)
+            mlflow.set_tracking_uri(mlflow_conn.get_uri())
             
             # Create MLflow client
             client = MlflowClient()

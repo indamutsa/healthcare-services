@@ -1,0 +1,14 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: clinical-mlops-staging
+  namespace: argocd
+spec:
+  project: clinical-mlops-staging
+  source:
+    repoURL: https://github.com/indamutsa/healthcare-services.git
+    targetRevision: main
+    path: gitops-deployment/kubernetes-manifests/overlays/staging
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: clinical-mlops-staging

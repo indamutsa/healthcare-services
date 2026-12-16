@@ -2,9 +2,10 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: redis
-  namespace: clinical-mlops
 spec:
   replicas: 1
+  strategy:
+    type: Recreate
   selector:
     matchLabels:
       app: redis
@@ -13,51 +14,85 @@ spec:
       labels:
         app: redis
     spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
       containers:
       - name: redis
         image: redis:7-alpine
+        command: ["/bin/sh", "-ec"]
+        args:
+        - |
+          case "$REDIS_PASSWORD" in
+            ""|*[!0-9a-f]*) exit 1 ;;
+          esac
+          umask 077
+          printf 'appendonly yes\nrequirepass %s\n' "$REDIS_PASSWORD" > /run/redis/redis.conf
+          exec redis-server /run/redis/redis.conf
+        env:
+        - name: REDIS_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: redis-credentials
+              key: password
         ports:
-        - containerPort: 6379
+        - name: redis
+          containerPort: 6379
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop: ["ALL"]
+        resources:
+          requests:
+            cpu: 100m
+            memory: 128Mi
+          limits:
+            cpu: 500m
+            memory: 256Mi
         volumeMounts:
         - name: redis-data
           mountPath: /data
-        livenessProbe:
-          exec:
-            command:
-            - redis-cli
-            - ping
-          initialDelaySeconds: 30
-          periodSeconds: 10
+        - name: redis-run
+          mountPath: /run/redis
         readinessProbe:
           exec:
-            command:
-            - redis-cli
-            - ping
-          initialDelaySeconds: 5
+            command: ["/bin/sh", "-ec", '[ "$(REDISCLI_AUTH="$REDIS_PASSWORD" redis-cli ping)" = PONG ]']
           periodSeconds: 5
+        livenessProbe:
+          tcpSocket:
+            port: redis
+          periodSeconds: 10
       volumes:
       - name: redis-data
         persistentVolumeClaim:
           claimName: redis-pvc
+      - name: redis-run
+        emptyDir: {}
 ---
 apiVersion: v1
 kind: Service
 metadata:
   name: redis
-  namespace: clinical-mlops
 spec:
   selector:
     app: redis
   ports:
-  - port: 6379
-    targetPort: 6379
+  - name: redis
+    port: 6379
+    targetPort: redis
 ---
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
   name: redis-pvc
-  namespace: clinical-mlops
 spec:
+  storageClassName: standard
   accessModes:
   - ReadWriteOnce
   resources:

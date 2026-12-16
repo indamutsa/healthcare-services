@@ -12,4 +12,4 @@ Run these commands from the repository root. Start a level with the [pipeline ma
 | Rebuild and recreate a service | `docker compose up -d --build kafka-consumer` |
 | Remove project containers and networks | `docker compose down` |
 
-`docker compose down -v` also removes the associated Compose volumes. Use it only to reset a disposable stack. See [Compose inspection](../debug-ui/inspect-commands.md) for project labels and resource usage.
+`docker compose down -v` also removes the associated Compose volumes. To reset a disposable stack, prefer `./pipeline-manager.sh --reset`, which lists the volumes and asks for confirmation first. See [Compose inspection](../debug-ui/inspect-commands.md) for project labels and resource usage.

@@ -1,3 +1,4 @@
+# Pipeline sketch: placeholder component; returns fixed values and does no real work.
 """
 Kubeflow Pipeline Component: Data Validation
 Validates clinical trial data quality

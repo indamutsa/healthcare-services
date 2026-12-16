@@ -1,3 +1,7 @@
+# Example connection definitions. The repository has no loader for this file and Airflow does not
+# read it. Values written as ${NAME} are placeholders for environment variables; substitute them from
+# your environment when creating a connection (for example `airflow connections add`) or define the
+# connection through an AIRFLOW_CONN_<ID> environment variable. Do not write credentials into this file.
 connections:
   - id: kafka_clinical
     type: kafka
@@ -23,6 +27,7 @@ connections:
     type: redis
     host: redis
     port: 6379
+    password: ${REDIS_PASSWORD}
     extra: |
       {
         "db": 0,
@@ -33,8 +38,8 @@ connections:
     type: s3
     host: minio
     port: 9000
-    login: minioadmin
-    password: minioadmin
+    login: ${MINIO_ACCESS_KEY}
+    password: ${MINIO_SECRET_KEY}
     extra: |
       {
         "endpoint_url": "http://minio:9000",
@@ -65,7 +70,7 @@ connections:
     host: postgres-mlflow
     port: 5432
     login: mlflow
-    password: mlflow
+    password: ${POSTGRES_MLFLOW_PASSWORD}
     schema: mlflow
 
   - id: postgres_airflow
@@ -73,7 +78,7 @@ connections:
     host: postgres-airflow
     port: 5432
     login: airflow
-    password: airflow
+    password: ${POSTGRES_AIRFLOW_PASSWORD}
     schema: airflow
 
   - id: clinical_gateway

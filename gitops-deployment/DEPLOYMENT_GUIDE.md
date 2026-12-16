@@ -1,228 +1,72 @@
-# Level 7: GitOps and Kubernetes Deployment Guide
+# Deployment guide
 
-## Overview
+One route is supported: the Kustomize overlays under `kubernetes-manifests/overlays/`. [README.md](README.md) has the steps for kind, including creating the Secrets. This guide covers checks before applying, Argo CD, and troubleshooting. Nothing here records a test result; run each check yourself.
 
-This guide documents deploying the Clinical Trials MLOps platform (Levels 0-6) to Kubernetes using the manifests, overlays, scripts, ArgoCD applications, Istio resources, and Argo Rollouts configurations in `gitops-deployment/`.
+## Before applying
 
-### Application Layers
-
-| Level | Directory | Services |
-|-------|-----------|----------|
-| 0 | `kubernetes-manifests/infrastructure/` | PostgreSQL (MLflow), Redis, MinIO, Kafka, LocalStack, Secrets |
-| 1 | `kubernetes-manifests/data-ingestion/` | Clinical Data Gateway, Kafka producer and consumer |
-| 2 | `kubernetes-manifests/data-processing/` | Spark streaming and batch jobs |
-| 3 | `kubernetes-manifests/feature-engineering/` | Feature store (PVC and S3 variants) |
-| 4 | `kubernetes-manifests/ml-pipeline/` | MLflow, model training, model serving |
-| 5 | `kubernetes-manifests/orchestration/` | Airflow and PostgreSQL (Airflow) |
-| 6 | `kubernetes-manifests/observability/` | Monitoring service, Prometheus ServiceMonitors |
-
-## Prerequisites
-
-- Docker
-- Kubernetes cluster (Kind for local development, or EKS/GKE/AKS)
-- `kubectl`
-- Helm (optional; `helm-charts/clinical-mlops/` contains chart metadata and values files, while `kubernetes-manifests/` contains full manifests)
-
-## Deployment Steps
-
-### 1. Create a Local Kind Cluster
-
-`kind-cluster/kind-config.yaml` creates a single control-plane cluster named `clinical-mlops` with host port mappings: `80 -> 30080`, `443 -> 30443`, `3000 -> 30300`, `9090 -> 30900`, and `5601 -> 30560`.
+Render the overlay and read the output:
 
 ```bash
-cd gitops-deployment/kind-cluster
-./setup-kind.sh
+kubectl kustomize kubernetes-manifests/overlays/development
 ```
 
-To tear down the cluster:
+Check that:
+
+- every object lands in the overlay's namespace (`clinical-mlops-dev`, `-staging` or `-production`);
+- no `Secret` object appears (secrets come from `kubectl create secret` in development and from ExternalSecret resources in staging and production);
+- each Deployment and Job has `runAsNonRoot`, `allowPrivilegeEscalation: false` and resource limits;
+- object names are unique per kind (there is one `model-serving` and one `mlflow`).
+
+Optional schema validation, if `kubeconform` is installed: `kubectl kustomize <overlay> | kubeconform -ignore-missing-schemas -`.
+
+## After applying (development)
 
 ```bash
-./destroy-kind.sh
+kubectl -n clinical-mlops-dev get pods
+kubectl -n clinical-mlops-dev rollout status deployment/model-serving
+kubectl -n clinical-mlops-dev port-forward svc/model-serving 8000:8000
+curl http://localhost:8000/ready
 ```
 
-### 2. Generate Secrets
+`/ready` succeeds only after a model named `adverse-event-predictor` is registered in MLflow at stage `Production` (see `applications/model-serving/config.py`).
 
-Generate secrets before deploying services that reference `secretKeyRef`:
+## Argo CD
 
-```bash
-cd gitops-deployment
-./scripts/generate-secrets.sh
-```
-
-The base template lives in `kubernetes-manifests/infrastructure/secrets.yaml` (covering MinIO, PostgreSQL, Redis, Kafka, Clinical Gateway, Model Serving, Grafana, TLS, and registry credentials). Airflow secrets live in `kubernetes-manifests/orchestration/airflow-secrets.yaml`.
-
-### 3. Deploy Infrastructure (Level 0)
-
-```bash
-cd gitops-deployment
-./scripts/deploy-infrastructure.sh
-```
-
-### 4. Deploy Application Layers (Levels 1-6)
-
-Deploy all layers at once with `./scripts/deploy-all-layers.sh`, or apply each layer directly:
-
-```bash
-kubectl apply -f kubernetes-manifests/data-ingestion/
-kubectl apply -f kubernetes-manifests/data-processing/
-kubectl apply -f kubernetes-manifests/feature-engineering/
-kubectl apply -f kubernetes-manifests/ml-pipeline/
-kubectl apply -f kubernetes-manifests/orchestration/
-kubectl apply -f kubernetes-manifests/observability/
-```
-
-### 5. Deploy Environment Overlays with Kustomize
-
-Three overlays exist under `kubernetes-manifests/overlays/`:
-
-| Overlay | Path | Target Namespace |
-|---------|------|------------------|
-| Development | `kubernetes-manifests/overlays/development/kustomization.yaml` | `clinical-mlops-dev` |
-| Staging | `kubernetes-manifests/overlays/staging/kustomization.yaml` | `clinical-mlops-staging` |
-| Production | `kubernetes-manifests/overlays/production/kustomization.yaml` | `clinical-mlops-production` |
-
-```bash
-kubectl apply -k kubernetes-manifests/overlays/development
-```
-
-## Operational Manifests
-
-Additional cluster manifests live under `kubernetes-manifests/production/`, `kubernetes-manifests/observability/`, `kubernetes-manifests/storage/`, and `security/`.
-
-### Autoscaling (`kubernetes-manifests/production/hpa.yaml`)
-
-Defines 5 HorizontalPodAutoscalers in `clinical-mlops`:
-- `clinical-data-gateway-hpa`
-- `model-serving-hpa`
-- `feature-engineering-hpa`
-- `airflow-webserver-hpa`
-- `airflow-worker-hpa`
-
-### Pod Disruption Budgets (`kubernetes-manifests/production/pdb.yaml`)
-
-Defines 11 PodDisruptionBudgets: `clinical-data-gateway-pdb`, `model-serving-pdb`, `postgres-mlflow-pdb`, `redis-pdb`, `kafka-pdb`, `mlflow-pdb`, `airflow-webserver-pdb`, `airflow-worker-pdb`, `feature-engineering-pdb`, `prometheus-pdb`, and `grafana-pdb`.
-
-### Quotas, Limits, and Priority Classes (`kubernetes-manifests/production/resource-quotas.yaml`)
-
-- ResourceQuota: `clinical-mlops-quota`
-- LimitRange: `pod-limit-range`
-- PriorityClasses: `critical-priority`, `high-priority`, `medium-priority`, `low-priority`
-- NetworkPolicy: `resource-intensive-workloads`
-
-### Ingress and TLS (`kubernetes-manifests/production/ingress.yaml`)
-
-- cert-manager ClusterIssuer: `letsencrypt-prod`
-- 6 Ingress resources under `clinical-mlops.example.com`: `api`, `ml`, `mlflow`, `airflow`, `grafana`, and `prometheus`.
-
-### Backup and Recovery (`kubernetes-manifests/production/backup-restore.yaml`)
-
-- Velero Schedules: `daily-full-backup` (`0 2 * * *`), `hourly-incremental-backup` (`0 * * * *`)
-- CronJobs: `postgres-mlflow-backup` (`0 */6 * * *`), `minio-backup` (`0 3 * * *`), `backup-verification` (`0 4 * * 0`)
-- Storage and runbook: `postgres-backup-pvc` PVC and `dr-runbook` ConfigMap
-
-### Prometheus ServiceMonitors (`kubernetes-manifests/observability/service-monitors.yaml`)
-
-Defines 9 ServiceMonitors: `clinical-gateway-metrics`, `model-serving-metrics`, `feature-engineering-metrics`, `mlflow-metrics`, `airflow-metrics`, `postgres-metrics`, `redis-metrics`, `kafka-metrics`, and `minio-metrics`.
-
-### Security Configurations (`security/`)
-
-- `security/network-policies/network-policies.yaml`: Default deny and allow rules for namespace traffic
-- `security/psp/pod-security-policies.yaml`: Pod security definitions
-- `security/snyk-config/snyk-policy.yaml`: Snyk policy
-- `security/trivy-config/trivy-config.yaml`: Trivy scanner configuration
-
-## GitOps with ArgoCD
-
-### Install and Access ArgoCD
+Install Argo CD with the manifest for the version you choose, then apply the projects and one Application:
 
 ```bash
 kubectl create namespace argocd
-kubectl apply -n argocd -f https://raw.githubusercontent.com/argoproj/argo-cd/stable/manifests/install.yaml
-
-# Retrieve initial admin password (username: admin)
-kubectl -n argocd get secret argocd-initial-admin-secret -o jsonpath="{.data.password}" | base64 -d
-
-# Forward the ArgoCD server UI
-kubectl port-forward svc/argocd-server -n argocd 8080:443
-```
-
-### Apply Projects and Applications
-
-`argocd/projects/projects.yaml` defines 3 AppProjects (`clinical-mlops-dev`, `clinical-mlops-staging`, `clinical-mlops-production`) and the `argocd-rbac-cm` ConfigMap. `argocd/applications/` defines 7 Application manifests matching Levels 0-6 (`infrastructure.yaml`, `data-ingestion.yaml`, `data-processing.yaml`, `feature-engineering.yaml`, `ml-pipeline.yaml`, `orchestration.yaml`, `observability.yaml`).
-
-```bash
+kubectl apply -n argocd -f <argo-cd install manifest for your chosen version>
 kubectl apply -f argocd/projects/projects.yaml
-kubectl apply -f argocd/applications/
+kubectl apply -f argocd/applications/development.yaml
 ```
 
-Alternatively, run `./scripts/setup-gitops.sh` or `./scripts/setup-complete-gitops.sh`.
+Read the initial admin credential from the `argocd-initial-admin-secret` Secret in the `argocd` namespace and change it after the first login. Applications sync manually; sync from the Argo CD UI or CLI after reviewing the diff.
 
-## Istio Service Mesh and Argo Rollouts
+Each Application path must exist on the branch Argo CD tracks (`main`), so the overlay directories need to be merged first.
 
-### Istio Manifests (`istio/`)
+## Staging and production
 
-- Gateway: `istio/gateway/main-gateway.yaml`
-- VirtualServices: `airflow.yaml`, `clinical-gateway.yaml`, `grafana.yaml`, `mlflow.yaml`
-- DestinationRules: `clinical-gateway.yaml`, `ml-pipeline.yaml`
-- Policies: `istio/policies/authorization-policy.yaml`, `istio/policies/telemetry.yaml`
+- Install the External Secrets Operator and a `ClusterSecretStore` named `healthcare-aws`; the ExternalSecret resources in `kubernetes-manifests/infrastructure/external-secrets/secrets.yaml` document the keys each remote secret must hold.
+- Set image names for the registry you use with `kustomize edit set image` in the overlay directory.
+- The `clinical-ebs` StorageClass needs the EBS CSI driver in the cluster.
 
-To enforce strict mTLS in a namespace, apply a `PeerAuthentication` policy with `spec.mtls.mode: STRICT`.
+## Examples (not supported routes)
 
-### Rollout Strategies (`argo-rollouts/`)
-
-- Canary: `argo-rollouts/canary-strategies/clinical-gateway-canary.yaml` (shifts traffic through Istio VirtualService `clinical-gateway-vs` at 10% and 50% with pause intervals and analysis checks)
-- Blue-Green: `argo-rollouts/blue-green-strategies/clinical-gateway-bluegreen.yaml` and `model-serving-bluegreen.yaml` (`activeService`, `previewService`, `autoPromotionEnabled: false`)
-- AnalysisTemplates: `argo-rollouts/analysis-templates/analysis-templates.yaml` (`success-rate`, `latency-check`, `availability-check`, `error-rate`)
-
-### Port-Forward and Inspection Commands
-
-```bash
-# Port-forward ArgoCD, Istio Ingress Gateway, and Prometheus
-kubectl port-forward svc/argocd-server -n argocd 8080:443
-kubectl port-forward svc/istio-ingressgateway -n istio-system 8080:80
-kubectl port-forward svc/prometheus -n istio-system 9090:9090
-
-# Inspect Argo Rollouts
-kubectl get rollouts -A
-kubectl describe rollout clinical-gateway -n data-ingestion
-
-# Inspect Istio routing and mTLS policies
-kubectl get virtualservice -A
-kubectl get peerauthentication -A
-```
-
-## CI/CD Workflows
-
-- Repo root workflow: `../.github/workflows/ci.yml`
-- Reference GitOps pipeline manifests: `github-actions/ci-pipeline.yml` and `github-actions/complete-cd-pipeline.yml`
-
-## Local Service Endpoints (Kind)
-
-When using `kind-cluster/kind-config.yaml` port mappings:
-
-| Service | Local URL |
-|---------|-----------|
-| Ingress HTTP / HTTPS | `http://localhost:30080` / `https://localhost:30443` |
-| Grafana | `http://localhost:30300` |
-| Prometheus | `http://localhost:30900` |
-| OpenSearch Dashboards | `http://localhost:30560` |
+The following are reference material and are not applied by any script here: `examples/manifests/` (Kafka, Spark, Airflow, feature store, HPA, PDB, ingress, backups), `examples/helm-charts/`, `examples/scripts/`, `examples/workflows/`, `istio/`, `argo-rollouts/`. The Istio and rollout files target the Java clinical-data-gateway (`/api/clinical`, `/actuator/health`) and are not wired to the canonical stack. Validate any of them in a disposable cluster before adopting them.
 
 ## Troubleshooting
 
-### Common Issues
-
-1. **Port conflicts**: Update `extraPortMappings` in `kind-cluster/kind-config.yaml` if ports 30080, 30443, 30300, 30900, or 30560 are in use.
-2. **Resource pressure**: Review CPU and memory requests in the target overlay or deployment manifest.
-3. **Unbound PVCs**: Verify storage classes (`kubernetes-manifests/storage/storage-classes.yaml`) and persistent volume claims.
-
-### Diagnostic Commands
+| Symptom | Check |
+|---------|-------|
+| Pods stay in `CreateContainerConfigError` | A required Secret is missing: `kubectl -n <ns> get secret`. |
+| `ImagePullBackOff` or `ErrImageNeverPull` | On kind, run `scripts/deploy-all-layers.sh` to build and load the two local images. Elsewhere, set registry images. |
+| PVC stays `Pending` | `kubectl get storageclass`; development uses kind's `standard`, staging and production use `clinical-ebs`. |
+| Namespace rejects pods | The namespace enforces Pod Security `restricted`; read the event for the violated field. |
+| `model-serving` never becomes ready | No model is registered in MLflow yet, or `MODEL_NAME` does not match the registered name. |
 
 ```bash
-kubectl cluster-info
-kubectl get nodes
-kubectl get pods --all-namespaces
-kubectl get svc --all-namespaces
-kubectl get pvc --all-namespaces
-kubectl get events --all-namespaces --sort-by='.lastTimestamp'
-kubectl logs -f deployment/clinical-gateway
+kubectl -n <namespace> get events --sort-by='.lastTimestamp'
+kubectl -n <namespace> describe pod <pod>
+kubectl -n <namespace> logs deployment/model-serving
 ```

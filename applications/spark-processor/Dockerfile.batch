@@ -17,5 +17,8 @@ RUN chmod +x /opt/spark/entrypoint.sh
 # Set default environment variable for interval (in minutes)
 ENV INTERVAL_MINUTES=60
 
+# Run as the unprivileged user the base image provides (uid 185)
+USER spark
+
 # Use looping entrypoint (this already calls spark-submit internally)
 ENTRYPOINT ["/opt/spark/entrypoint.sh"]

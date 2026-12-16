@@ -66,15 +66,15 @@ LEVEL_NAMES[4]="ML Pipeline"
 LEVEL_DEPENDENCIES[4]="0 1 2 3"
 
 # Level 5: Orchestration (Airflow)
-LEVEL_SERVICES[5]="airflow-init airflow-webserver airflow-scheduler"
-LEVEL_SERVICE_NAMES[5]="postgres-airflow airflow-init airflow-webserver airflow-scheduler"
+LEVEL_SERVICES[5]="airflow-webserver airflow-scheduler"  # airflow-init is a one-shot container
+LEVEL_SERVICE_NAMES[5]="airflow-init airflow-webserver airflow-scheduler"
 LEVEL_PROFILES[5]="orchestration"
 LEVEL_NAMES[5]="Orchestration"
 LEVEL_DEPENDENCIES[5]="0 1 2 3 4"
 
 # Level 6: Observability
-LEVEL_SERVICES[6]="prometheus grafana monitoring-service opensearch opensearch-dashboards data-prepper filebeat"
-LEVEL_SERVICE_NAMES[6]="prometheus grafana monitoring-service opensearch opensearch-dashboards data-prepper filebeat"
+LEVEL_SERVICES[6]="prometheus grafana monitoring-service opensearch opensearch-dashboards data-prepper log-forwarder filebeat cadvisor node-exporter redis-exporter postgres-exporter-mlflow postgres-exporter-airflow kafka-exporter"
+LEVEL_SERVICE_NAMES[6]="prometheus grafana monitoring-service opensearch opensearch-dashboards data-prepper log-forwarder filebeat cadvisor node-exporter redis-exporter postgres-exporter-mlflow postgres-exporter-airflow kafka-exporter"
 LEVEL_PROFILES[6]="observability"
 LEVEL_NAMES[6]="Observability"
 LEVEL_DEPENDENCIES[6]="0 1 2 3 4 5"
@@ -84,8 +84,6 @@ export MAX_LEVEL=6
 
 # --- MinIO Configuration ---
 export MINIO_ENDPOINT="http://localhost:9000"
-export MINIO_USER="minioadmin"
-export MINIO_PASSWORD="minioadmin"
 export MINIO_BUCKETS="clinical-mlops mlflow-artifacts dvc-storage"
 
 # --- Database Configuration ---

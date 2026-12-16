@@ -1,3 +1,4 @@
+# Pipeline sketch: placeholder component; returns fixed values and does no real work.
 """
 Kubeflow Pipeline Component: Model Deployment
 Deploys models to serving infrastructure

@@ -24,8 +24,11 @@ RUN pip install --no-cache-dir -r requirements.txt
 # Copy application code
 COPY . .
 
-# Create directories
-RUN mkdir -p artifacts logs
+# Create directories and run as an unprivileged user
+RUN useradd -u 1001 -m -s /usr/sbin/nologin app && \
+    mkdir -p artifacts logs && \
+    chown -R app:app /app
+USER app
 
 # Run training
 CMD ["python", "train.py"]

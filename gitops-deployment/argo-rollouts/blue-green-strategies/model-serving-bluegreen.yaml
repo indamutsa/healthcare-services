@@ -1,15 +1,18 @@
+# Example, not part of the Kustomize route. Requires Argo Rollouts.
+# Blue-green alternative to the model-serving Deployment in
+# kubernetes-manifests/ml-pipeline. Environment names follow
+# applications/model-serving/config.py; probes use /health and /ready.
+# It uses its own app label, so it can sit beside that Deployment; only one should
+# receive traffic.
 apiVersion: argoproj.io/v1alpha1
 kind: Rollout
 metadata:
   name: model-serving-bluegreen
-  namespace: clinical-mlops
 spec:
-  replicas: 3
+  replicas: 2
   selector:
     matchLabels:
-      app: model-serving
-      app.kubernetes.io/name: model-serving
-      app.kubernetes.io/component: ml
+      app: model-serving-bluegreen
   strategy:
     blueGreen:
       activeService: model-serving-active
@@ -23,7 +26,7 @@ spec:
         - name: service-name
           value: model-serving-preview
         - name: latency-threshold
-          value: "100ms"
+          value: "0.5"
       postPromotionAnalysis:
         templates:
         - templateName: latency-check
@@ -31,46 +34,66 @@ spec:
         - name: service-name
           value: model-serving-active
         - name: latency-threshold
-          value: "100ms"
+          value: "0.5"
   template:
     metadata:
       labels:
-        app: model-serving
-        app.kubernetes.io/name: model-serving
-        app.kubernetes.io/component: ml
-        app.kubernetes.io/part-of: clinical-mlops
+        app: model-serving-bluegreen
     spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
       containers:
       - name: model-serving
-        image: model-serving:latest
+        image: healthcare-model-serving:local
         ports:
-        - containerPort: 8080
-          name: http
-          protocol: TCP
+        - name: http
+          containerPort: 8000
         env:
-        - name: MODEL_PATH
-          valueFrom:
-            configMapKeyRef:
-              name: model-serving-config
-              key: model-path
-        - name: REDIS_URL
+        - name: MODEL_NAME
+          value: adverse-event-predictor
+        - name: MLFLOW_TRACKING_URI
+          value: http://mlflow:5000
+        - name: REDIS_HOST
+          value: redis
+        - name: REDIS_PORT
+          value: "6379"
+        - name: REDIS_PASSWORD
           valueFrom:
             secretKeyRef:
-              name: model-serving-secrets
-              key: redis-url
-        - name: LOG_LEVEL
-          value: "INFO"
+              name: redis-credentials
+              key: password
+        - name: MODEL_API_KEY
+          valueFrom:
+            secretKeyRef:
+              name: model-serving-credentials
+              key: api-key
+        - name: HOME
+          value: /tmp
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop: ["ALL"]
         resources:
           requests:
-            cpu: 200m
-            memory: 256Mi
-          limits:
-            cpu: 1
+            cpu: 250m
             memory: 512Mi
+          limits:
+            cpu: "1"
+            memory: 2Gi
+        volumeMounts:
+        - name: temp
+          mountPath: /tmp
         livenessProbe:
           httpGet:
             path: /health
-            port: 8080
+            port: http
           initialDelaySeconds: 30
           periodSeconds: 10
           timeoutSeconds: 5
@@ -78,50 +101,35 @@ spec:
         readinessProbe:
           httpGet:
             path: /ready
-            port: 8080
+            port: http
           initialDelaySeconds: 5
           periodSeconds: 5
           timeoutSeconds: 3
           failureThreshold: 3
+      volumes:
+      - name: temp
+        emptyDir: {}
 ---
 apiVersion: v1
 kind: Service
 metadata:
   name: model-serving-active
-  namespace: clinical-mlops
-  labels:
-    app: model-serving
-    app.kubernetes.io/name: model-serving
-    app.kubernetes.io/component: ml
-    app.kubernetes.io/part-of: clinical-mlops
 spec:
-  type: ClusterIP
-  ports:
-  - port: 8080
-    targetPort: 8080
-    protocol: TCP
-    name: http
   selector:
-    app: model-serving
-    app.kubernetes.io/name: model-serving
+    app: model-serving-bluegreen
+  ports:
+  - name: http
+    port: 8000
+    targetPort: http
 ---
 apiVersion: v1
 kind: Service
 metadata:
   name: model-serving-preview
-  namespace: clinical-mlops
-  labels:
-    app: model-serving
-    app.kubernetes.io/name: model-serving
-    app.kubernetes.io/component: ml
-    app.kubernetes.io/part-of: clinical-mlops
 spec:
-  type: ClusterIP
-  ports:
-  - port: 8080
-    targetPort: 8080
-    protocol: TCP
-    name: http
   selector:
-    app: model-serving
-    app.kubernetes.io/name: model-serving
+    app: model-serving-bluegreen
+  ports:
+  - name: http
+    port: 8000
+    targetPort: http

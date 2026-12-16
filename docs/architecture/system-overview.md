@@ -28,9 +28,9 @@ Model serving loads the registered model from MLflow. The client supplies featur
 
 ## Orchestration and observability
 
-The local Airflow webserver and scheduler use PostgreSQL and LocalExecutor. The repository includes DAGs, custom operators and Kubeflow pipeline definitions. Several tasks return simulated values. See the [orchestration guide](../../orchestration/README.md) for the DAG inventory and the boundary between examples and runnable application jobs.
+The local Airflow webserver and scheduler use PostgreSQL and LocalExecutor. Airflow loads one DAG, `feature_engineering_schedule`, which runs the feature job for each date. Example DAGs with simulated steps and the Kubeflow pipeline sketch live outside the loaded DAG folder. See the [orchestration guide](../../orchestration/README.md) for the DAG inventory and the boundary between examples and runnable application jobs.
 
-Prometheus collects service metrics, Grafana displays them, and Filebeat collects container logs. The standalone monitoring service emits simulated model and data-quality metrics. The Data Prepper log pipeline writes to OpenSearch. Explore the resulting `logs-*` indices in OpenSearch Dashboards. See the [debug guide](../troubleshooting/debug-system.md).
+Prometheus collects service metrics, Grafana displays them, and Filebeat collects container logs. The monitoring service probes model serving and reports availability; it does not compute drift or data quality. The Data Prepper log pipeline writes to OpenSearch. Explore the resulting `logs-*` indices in OpenSearch Dashboards. See the [debug guide](../troubleshooting/debug-system.md).
 
 ## Trial question answering
 

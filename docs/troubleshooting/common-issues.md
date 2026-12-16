@@ -16,4 +16,4 @@ Start with `docker compose ps -a` and the [diagnostic levels](debug-system.md). 
 | Airflow is missing a DAG | Check `airflow dags list-import-errors` and rebuild the image after editing DAGs. See [Airflow setup](../deployment/airflow_setup.md). |
 | Docker runs out of memory or disk | Use `docker compose stats --no-stream` and `docker system df` to identify resource usage. |
 
-For a disposable environment, see the [manager's stop and cleanup rules](../manage-pipeline/README.md) before resetting services. Volumes contain stored data, models and service state.
+For a disposable environment, see the [manager's `--stop`, `--clean` and `--reset` rules](../manage-pipeline/README.md) before resetting services. Volumes contain stored data, models and service state.

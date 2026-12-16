@@ -119,49 +119,71 @@ docker_compose_up() {
     docker compose "${compose_args[@]}"
 }
 
-# Stop services for a level
+# Stop the selected services and optionally remove their containers.
 docker_compose_down() {
     local level=$1
-    local remove_volumes=${2:-false}
-    local services="${LEVEL_SERVICE_NAMES[$level]:-${LEVEL_SERVICES[$level]}}"
+    local remove_containers=${2:-false}
     local profile="${LEVEL_PROFILES[$level]}"
-    
-    local compose_args=(stop)
-    compose_args+=($services)
-    
-    # Stop services
+    local -a services compose_args=()
+
+    read -r -a services <<< "${LEVEL_SERVICE_NAMES[$level]} ${LEVEL_SETUP_SERVICES[$level]:-}"
     if [ -n "$profile" ]; then
-        docker compose --profile "$profile" "${compose_args[@]}"
-    else
-        docker compose "${compose_args[@]}"
+        compose_args+=(--profile "$profile")
     fi
-    
-    # Remove containers
-    docker compose rm -f $services
-    
-    # Remove volumes if requested
-    if [ "$remove_volumes" = true ]; then
-        log_warning "Removing volumes for level $level..."
-        # Note: This removes all services for the compose project (volumes + orphaned resources)
-        docker compose down --volumes --remove-orphans >/dev/null 2>&1 || true
+
+    docker compose "${compose_args[@]}" stop "${services[@]}" || return $?
+    if [ "$remove_containers" = true ]; then
+        docker compose "${compose_args[@]}" rm -f "${services[@]}"
     fi
 }
 
-# Build images for a level
+reset_compose_project() {
+    local project listed_volumes confirmation
+    local -a volumes=()
+
+    project=$(docker compose --profile '*' config --format json |
+        python3 -c 'import json, sys; print(json.load(sys.stdin)["name"])') || return $?
+    if [[ ! "$project" =~ ^[a-z0-9][a-z0-9_-]*$ ]]; then
+        log_error "Unable to determine the Compose project name"
+        return 1
+    fi
+
+    listed_volumes=$(docker volume ls -q \
+        --filter "label=com.docker.compose.project=$project" \
+        --filter "label=com.docker.compose.volume") || return $?
+    if [ -n "$listed_volumes" ]; then
+        mapfile -t volumes <<< "$listed_volumes"
+    fi
+
+    echo "Reset will remove the $project Compose project containers and these named volumes:"
+    if [ "${#volumes[@]}" -gt 0 ]; then
+        printf '  %s\n' "${volumes[@]}"
+    else
+        echo "  (none)"
+    fi
+    if ! read -r -p "Type the project name ($project) to confirm: " confirmation ||
+        [ "$confirmation" != "$project" ]; then
+        log_warning "Reset cancelled"
+        return 1
+    fi
+
+    docker compose --project-name "$project" --profile '*' down || return $?
+    if [ "${#volumes[@]}" -gt 0 ]; then
+        docker volume rm "${volumes[@]}" || return $?
+    fi
+}
+
+# Build images for a level.
 docker_compose_build() {
     local level=$1
-    local services="${LEVEL_SERVICES[$level]}"
     local profile="${LEVEL_PROFILES[$level]}"
-    
-    log_info "Building images for Level $level: ${LEVEL_NAMES[$level]}"
-    
+    local -a services compose_args=()
+
+    read -r -a services <<< "${LEVEL_SERVICE_NAMES[$level]}"
     if [ -n "$profile" ]; then
-        docker compose --profile "$profile" build $services 2>&1 | \
-            grep -E "Building|Successfully|FINISHED" || true
-    else
-        docker compose build $services 2>&1 | \
-            grep -E "Building|Successfully|FINISHED" || true
+        compose_args+=(--profile "$profile")
     fi
+    docker compose "${compose_args[@]}" build "${services[@]}"
 }
 
 # --- Wait Functions ---

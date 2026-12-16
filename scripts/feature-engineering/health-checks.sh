@@ -41,8 +41,8 @@ check_feature_engineering_service() {
         "check_service_running feature-engineering"
 
     if check_service_running feature-engineering; then
-        run_feature_engineering_check "MinIO alias configured" \
-            "docker exec minio mc alias set myminio http://localhost:9000 minioadmin minioadmin >/dev/null 2>&1"
+        run_feature_engineering_check "MinIO client can reach the server" \
+            "docker exec minio mc ls myminio >/dev/null 2>&1"
 
         run_feature_engineering_check "MinIO offline features present" \
             "docker exec minio mc ls myminio/clinical-mlops/features/offline/ --recursive 2>/dev/null | head -1" \
@@ -117,7 +117,6 @@ inspect_feature_store_outputs() {
     echo ""
 
     if check_service_running "minio"; then
-        docker exec minio mc alias set myminio http://localhost:9000 minioadmin minioadmin >/dev/null 2>&1 || true
         local offline_count
         offline_count=$(docker exec minio mc ls myminio/clinical-mlops/features/offline/ --recursive 2>/dev/null | wc -l || echo "0")
         echo "  Offline features (MinIO): $offline_count files"

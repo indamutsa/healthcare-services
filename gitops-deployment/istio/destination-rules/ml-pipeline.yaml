@@ -1,8 +1,8 @@
+# Example, not part of the Kustomize route. Matches the model-serving Service (port 8000).
 apiVersion: networking.istio.io/v1beta1
 kind: DestinationRule
 metadata:
   name: ml-pipeline
-  namespace: clinical-mlops
 spec:
   host: model-serving
   trafficPolicy:
@@ -11,12 +11,12 @@ spec:
     connectionPool:
       tcp:
         maxConnections: 50
-        connectTimeout: 10ms
+        connectTimeout: 5s
       http:
         http1MaxPendingRequests: 25
         maxRequestsPerConnection: 5
-    circuitBreaker:
-      consecutiveErrors: 3
+    outlierDetection:
+      consecutive5xxErrors: 3
       interval: 15s
       baseEjectionTime: 15s
   subsets:

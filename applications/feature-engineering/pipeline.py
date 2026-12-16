@@ -5,11 +5,11 @@ Feature Engineering Pipeline - Main Orchestration.
 import os
 import sys
 import yaml
-from datetime import datetime, timedelta
-from pyspark.sql.functions import col, lit, current_timestamp
+from datetime import datetime, timedelta, timezone
+from pyspark.sql.functions import coalesce, col, current_timestamp, expr, lit, when
 
 # Import utilities
-from utils.spark_session import create_feature_engineering_spark
+from utils.spark_session import create_feature_engineering_spark, path_exists
 from utils.feature_metadata import FeatureMetadata
 
 # Import feature generators
@@ -70,93 +70,93 @@ class FeatureEngineeringPipeline:
         
         print("="*60 + "\n")
     
+    def _existing_paths(self, dataset: str, partition_key: str, dates) -> list:
+        """Return the Silver partition paths that exist for the given dates."""
+        base_path = f"s3a://{self.s3_bucket}/processed"
+        paths = [f"{base_path}/{dataset}/{partition_key}={d}/" for d in dates]
+        return [p for p in paths if path_exists(self.spark, p)]
+
+    @staticmethod
+    def _date_range(date: str, days_before: int = 0, days_after: int = 0) -> list:
+        """List YYYY-MM-DD strings from days_before days earlier to days_after days later."""
+        day = datetime.strptime(date, "%Y-%m-%d")
+        return [(day + timedelta(days=offset)).strftime("%Y-%m-%d")
+                for offset in range(-days_before, days_after + 1)]
+
     def check_silver_data_exists(self, date: str) -> bool:
         """
-        Check if silver data exists for the given date.
-        
+        Check if silver vitals exist for the given date.
+        Read and access errors propagate; only a missing partition returns False.
+
         Args:
             date: Date string (YYYY-MM-DD)
-            
+
         Returns:
             True if data exists, False otherwise
         """
-        base_path = f"s3a://{self.s3_bucket}/processed"
-        vitals_path = f"{base_path}/patient_vitals_stream/processing_date={date}/"
-        
-        try:
-            df = self.spark.read.parquet(vitals_path)
-            count = df.count()
-            return count > 0
-        except Exception as e:
-            return False
-    
+        paths = self._existing_paths("patient_vitals_stream", "processing_date", [date])
+        return bool(paths) and self.spark.read.parquet(*paths).limit(1).count() > 0
+
     def load_silver_data(self, date: str):
         """
         Load cleaned data from Silver layer.
-        
+
+        Vitals are the prediction rows for `date`. Labs and medications also load the
+        configured number of earlier days so recency can look back across midnight.
+        Adverse events load the days the label window reaches into. A missing optional
+        partition is skipped; a read error fails the run.
+
         Args:
             date: Date string (YYYY-MM-DD)
-            
+
         Returns:
-            Tuple of DataFrames (vitals, adverse_events, labs, meds)
+            Tuple of DataFrames (vitals, adverse_events, labs, meds); adverse_events,
+            labs and meds are None when no partition exists
         """
         print(f"\n{'='*60}")
         print(f"Loading Silver Layer Data: {date}")
         print(f"{'='*60}")
-        
-        base_path = f"s3a://{self.s3_bucket}/processed"
-        
+
+        point_in_time = self.config.get('point_in_time', {})
+        window_hours = int(self.config['label']['prediction_window_hours'])
+        lookahead_days = -(-window_hours // 24)
+
         # Load patient vitals (REQUIRED)
-        vitals_path = f"{base_path}/patient_vitals_stream/processing_date={date}/"
-        print(f"  Loading vitals from: {vitals_path}")
-        
-        try:
-            vitals_df = self.spark.read.parquet(vitals_path)
-            vitals_count = vitals_df.count()
-            
-            if vitals_count == 0:
-                raise ValueError(f"No vitals data found for date {date}")
-            
-            print(f"    [OK] Loaded {vitals_count:,} vital records")
-        except Exception as e:
-            print(f"    [FAIL] {e}")
-            raise ValueError(f"Failed to load vitals data: {e}")
-        
-        # Load adverse events (OPTIONAL)
-        adverse_path = f"{base_path}/adverse_events_stream/processing_date={date}/"
-        print(f"  Loading adverse events from: {adverse_path}")
-        try:
-            adverse_df = self.spark.read.parquet(adverse_path)
-            adverse_count = adverse_df.count()
-            print(f"    [OK] Loaded {adverse_count:,} adverse event records")
-        except Exception as e:
-            print(f"    [WARN] No adverse events found (optional)")
-            adverse_df = None
-        
-        # Load lab results (OPTIONAL)
-        labs_path = f"{base_path}/lab_results/date={date}/"
-        print(f"  Loading labs from: {labs_path}")
-        try:
-            labs_df = self.spark.read.parquet(labs_path)
-            labs_count = labs_df.count()
-            print(f"    [OK] Loaded {labs_count:,} lab records")
-        except Exception as e:
-            print(f"    [WARN] No lab results found (optional)")
-            labs_df = None
-        
-        # Load medications (OPTIONAL)
-        meds_path = f"{base_path}/medications/date={date}/"
-        print(f"  Loading medications from: {meds_path}")
-        try:
-            meds_df = self.spark.read.parquet(meds_path)
-            meds_count = meds_df.count()
-            print(f"    [OK] Loaded {meds_count:,} medication records")
-        except Exception as e:
-            print(f"    [WARN] No medications found (optional)")
-            meds_df = None
-        
+        vitals_paths = self._existing_paths("patient_vitals_stream", "processing_date", [date])
+        if not vitals_paths:
+            raise ValueError(f"No vitals data found for date {date}")
+        vitals_df = self.spark.read.parquet(*vitals_paths)
+        vitals_count = vitals_df.count()
+        if vitals_count == 0:
+            raise ValueError(f"No vitals data found for date {date}")
+        print(f"  [OK] Loaded {vitals_count:,} vital records")
+
+        # Load adverse events from the label window (needed to build labels)
+        adverse_paths = self._existing_paths(
+            "adverse_events_stream", "processing_date",
+            self._date_range(date, days_after=lookahead_days)
+        )
+        adverse_df = self.spark.read.parquet(*adverse_paths) if adverse_paths else None
+        print(f"  [OK] Adverse event partitions found: {len(adverse_paths)}")
+
+        # Load lab results (OPTIONAL), including earlier days
+        lab_paths = self._existing_paths(
+            "lab_results", "date",
+            self._date_range(date, days_before=int(point_in_time.get('lab_lookback_days', 7)))
+        )
+        labs_df = self.spark.read.parquet(*lab_paths) if lab_paths else None
+        print(f"  [{'OK' if lab_paths else 'WARN'}] Lab partitions found: {len(lab_paths)}")
+
+        # Load medications (OPTIONAL), including earlier days
+        med_paths = self._existing_paths(
+            "medications", "date",
+            self._date_range(date, days_before=int(point_in_time.get('medication_lookback_days', 7)))
+        )
+        meds_df = self.spark.read.parquet(*med_paths) if med_paths else None
+        print(f"  [{'OK' if med_paths else 'WARN'}] Medication partitions found: {len(med_paths)}")
+
         return vitals_df, adverse_df, labs_df, meds_df
-    
+
     def generate_features(self, vitals_df, labs_df, meds_df):
         """
         Generate all features.
@@ -204,53 +204,89 @@ class FeatureEngineeringPipeline:
         
         return features_df
     
-    def create_labels(self, features_df, adverse_df):
+    def create_labels(self, features_df, adverse_df, as_of: datetime):
         """
-        Create labels for ML training.
-        
+        Label each prediction row against adverse events in the following window.
+
+        label = 1 when the patient has an event with t < event_time <= t + window,
+        where t is the row timestamp, so the window crosses day boundaries. A row whose
+        follow-up is still open (t + window > as_of) gets a null label and
+        label_follow_up_complete = false; training must exclude those rows.
+        See features/labeling.py for the same rules in plain pandas.
+
         Args:
             features_df: Features DataFrame
-            adverse_df: Adverse events DataFrame
-            
+            adverse_df: Adverse events DataFrame, or None when no partition was found
+            as_of: UTC time up to which events are considered fully loaded
+
         Returns:
-            DataFrame with labels
+            DataFrame with adverse_event_24h and label_follow_up_complete
         """
-        if adverse_df is None:
-            print("\n[WARN] No adverse events data - all labels set to 0")
-            return features_df.withColumn("adverse_event_24h", lit(0))
-        
         print(f"\n{'='*60}")
         print("Creating Labels")
         print(f"{'='*60}")
-        
-        # Get prediction window
-        window_hours = self.config['label']['prediction_window_hours']
-        
-        print(f"  Prediction window: {window_hours} hours")
-        
-        # Create labels based on adverse events in next 24 hours
-        # Simplified: just flag if any adverse event exists for patient
-        patients_with_events = adverse_df \
-            .select("patient_id") \
-            .distinct() \
-            .withColumn("adverse_event_24h", lit(1))
-        
-        # Join with features
-        labeled_df = features_df.join(
-            patients_with_events,
-            "patient_id",
-            "left"
-        ).fillna({"adverse_event_24h": 0})
-        
-        positive_count = labeled_df.filter(col("adverse_event_24h") == 1).count()
-        total_count = labeled_df.count()
-        positive_rate = (positive_count / total_count * 100) if total_count > 0 else 0
-        
-        print(f"  [OK] Positive labels: {positive_count:,} ({positive_rate:.2f}%)")
-        print(f"  [OK] Negative labels: {total_count - positive_count:,}")
-        
+
+        window_hours = int(self.config['label']['prediction_window_hours'])
+        print(f"  Prediction window: {window_hours} hours after each row timestamp")
+        print(f"  Follow-up considered complete up to: {as_of.isoformat()}")
+
+        if adverse_df is None:
+            if os.getenv("ALLOW_NO_ADVERSE_EVENTS", "false").lower() != "true":
+                raise ValueError(
+                    "No adverse-event partitions found for the label window; refusing to "
+                    "label every row negative. Set ALLOW_NO_ADVERSE_EVENTS=true if this "
+                    "period genuinely had no events."
+                )
+            print("  [WARN] ALLOW_NO_ADVERSE_EVENTS=true: no events, complete rows labelled 0")
+            events = None
+        else:
+            events = adverse_df.select(
+                col("patient_id").alias("_event_patient"),
+                col("event_timestamp").alias("_event_ts"),
+            ).where(col("_event_ts").isNotNull())
+
+        window = expr(f"INTERVAL {window_hours} HOURS")
+        follow_up_complete = (col("timestamp") + window) <= lit(as_of.replace(tzinfo=None))
+
+        if events is not None:
+            keyed = features_df.select("patient_id", "timestamp").distinct()
+            hits = keyed.join(
+                events,
+                (col("patient_id") == col("_event_patient"))
+                & (col("_event_ts") > col("timestamp"))
+                & (col("_event_ts") <= col("timestamp") + window),
+                "inner",
+            ).select("patient_id", "timestamp").distinct().withColumn("_hit", lit(1))
+            labeled_df = features_df.join(hits, ["patient_id", "timestamp"], "left")
+        else:
+            labeled_df = features_df.withColumn("_hit", lit(None).cast("int"))
+
+        labeled_df = labeled_df \
+            .withColumn("label_follow_up_complete", follow_up_complete) \
+            .withColumn(
+                "adverse_event_24h",
+                when(col("label_follow_up_complete"), coalesce(col("_hit"), lit(0)))
+            ) \
+            .drop("_hit")
+
+        stats = labeled_df.agg(
+            expr("count(*) as total"),
+            expr("sum(case when adverse_event_24h = 1 then 1 else 0 end) as positive"),
+            expr("sum(case when adverse_event_24h = 0 then 1 else 0 end) as negative"),
+            expr("sum(case when label_follow_up_complete then 0 else 1 end) as open_follow_up"),
+        ).collect()[0]
+        total = stats["total"] or 0
+        positive = stats["positive"] or 0
+        negative = stats["negative"] or 0
+        open_follow_up = stats["open_follow_up"] or 0
+        positive_rate = (positive / (positive + negative) * 100) if (positive + negative) else 0
+
+        print(f"  [OK] Positive labels: {positive:,} ({positive_rate:.2f}% of labelled rows)")
+        print(f"  [OK] Negative labels: {negative:,}")
+        print(f"  [INFO] Open follow-up (label null): {open_follow_up:,} of {total:,} rows")
+
         return labeled_df
-    
+
     def track_metadata(self, features_df):
         """
         Track feature metadata.
@@ -265,6 +301,7 @@ class FeatureEngineeringPipeline:
         # Get all feature columns
         exclude_cols = ['patient_id', 'timestamp', 'processing_date', 
                        'processed_at', 'feature_version', 'adverse_event_24h',
+                       'label_follow_up_complete',
                        'source', 'trial_site', 'trial_arm']
         
         feature_cols = [c for c in features_df.columns if c not in exclude_cols]
@@ -307,6 +344,17 @@ class FeatureEngineeringPipeline:
         os.makedirs(os.path.dirname(metadata_path), exist_ok=True)
         self.metadata.save(metadata_path)
     
+    @staticmethod
+    def label_as_of() -> datetime:
+        """UTC time up to which events count as loaded: LABEL_AS_OF (ISO 8601) or now."""
+        configured = os.getenv("LABEL_AS_OF")
+        if not configured:
+            return datetime.now(timezone.utc)
+        parsed = datetime.fromisoformat(configured)
+        if parsed.tzinfo:
+            return parsed.astimezone(timezone.utc)
+        return parsed.replace(tzinfo=timezone.utc)
+
     def run(self, date: str):
         """
         Run full feature engineering pipeline for a given date.
@@ -344,7 +392,7 @@ class FeatureEngineeringPipeline:
             features_df = self.generate_features(vitals_df, labs_df, meds_df)
             
             # 3. Create labels
-            labeled_df = self.create_labels(features_df, adverse_df)
+            labeled_df = self.create_labels(features_df, adverse_df, self.label_as_of())
             
             # 4. Write to offline store
             self.feature_store.write_offline(labeled_df, date)
@@ -372,7 +420,7 @@ class FeatureEngineeringPipeline:
             print(f"\n{'='*60}")
             print("PIPELINE FAILED")
             print(f"{'='*60}")
-            print(f"Error: {e}")
+            print(f"Error: {type(e).__name__}: {e}")
             print(f"Duration: {duration:.2f} seconds")
             print(f"{'='*60}\n")
             import traceback
@@ -390,8 +438,9 @@ def main():
     
     if not date_str:
         # Use today
-        today = datetime.utcnow()
+        today = datetime.now(timezone.utc)
         date_str = today.strftime("%Y-%m-%d")
+    datetime.strptime(date_str, "%Y-%m-%d")  # fail early on a malformed PROCESS_DATE
     
     print(f"\nProcessing date: {date_str}\n")
     

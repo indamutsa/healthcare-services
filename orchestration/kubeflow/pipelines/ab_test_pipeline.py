@@ -1,3 +1,4 @@
+# Pipeline sketch: placeholder components return fixed values; not run, compiled in CI, or deployed.
 """
 Kubeflow A/B Testing Pipeline
 A/B testing and model comparison pipeline
@@ -18,12 +19,8 @@ def create_ab_test_pipeline(
     Args:
         pipeline_name: Name of the pipeline
     """
-    try:
-        from kfp import dsl
-        from kfp.components import create_component_from_func
-    except ImportError:
-        print("KFP is unavailable. Pipeline definition skipped.")
-        return None
+    from kfp import dsl
+    from kfp.components import create_component_from_func
 
     import sys
     import os
